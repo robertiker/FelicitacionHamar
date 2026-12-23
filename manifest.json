@@ -1,0 +1,17 @@
+{
+  "name": "Gabon Zoriontsuak!! · Hamar Climatización",
+  "short_name": "Hamar Navidad",
+  "description": "Felicitación navideña interactiva de Hamar Climatización.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#040d1d",
+  "theme_color": "#040d1d",
+  "icons": [
+    {
+      "src": "./assets/logo_hamar.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

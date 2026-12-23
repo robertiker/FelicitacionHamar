@@ -126,6 +126,14 @@ export class SoundEngine {
     }, 520);
   }
 
+  startDanceMusic() {
+    this.startAmbientCarol(0.095);
+  }
+
+  stopDanceMusic() {
+    this.setCarolVolume(0.055);
+  }
+
   stopAmbientCarol() {
     if (this._carolTimer) {
       clearInterval(this._carolTimer);

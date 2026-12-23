@@ -42,6 +42,11 @@ export const CONFIG = {
         './assets/models/trabajo1.fbx',
         './assets/models/trabajo2.fbx',
       ],
+      dances: [
+        './assets/models/dancing.fbx',
+        './assets/models/twist_dance.fbx',
+        './assets/models/house_dancing.fbx',
+      ],
       // Textura PBR extraída del FBX para garantizar el logo Hamar y los colores nítidos
       texture: './assets/models/fontanero_tex.jpg',
     },

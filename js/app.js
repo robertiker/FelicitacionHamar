@@ -9,10 +9,10 @@
 //    donde se forma el logo de Hamar y luego "Gabon Zoriontsuak!!" con formas de agua.
 
 import * as THREE from 'three';
-import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=3';
-import { SoundEngine } from './audio.js?v=3';
-import { CharacterController } from './character.js?v=3';
-import { WaterGeyserOverlay } from './waterGeyser.js?v=4';
+import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=5';
+import { SoundEngine } from './audio.js?v=5';
+import { CharacterController } from './character.js?v=5';
+import { WaterGeyserOverlay } from './waterGeyser.js?v=5';
 
 const PHASE = {
   TITLE: 'TITLE',
@@ -33,6 +33,8 @@ class HamarGreetingApp {
     // Estado de la llave de agua: 'ground' | 'hand' | 'installed'
     this.valveState = 'ground';
     this.isWorking = false;
+    this.isDancing = false;
+    this.danceSparkTimer = 0;
     this.workSparkTimer = 0;
     this.stepTimer = 0;
     this.toastTimer = null;
@@ -58,6 +60,7 @@ class HamarGreetingApp {
     this.valveStatus = document.getElementById('valveStatus');
     this.joystick = document.getElementById('joystick');
     this.joystickKnob = document.getElementById('joystickKnob');
+    this.btnDance = document.getElementById('btnDance');
     this.btnWork = document.getElementById('btnWork');
     this.btnPickup = document.getElementById('btnPickup');
     this.btnInstall = document.getElementById('btnInstall');
@@ -690,6 +693,23 @@ class HamarGreetingApp {
       this.iconSoundOff.classList.toggle('hidden', !muted);
     });
 
+    // Botón Bailar (alterna dancing.fbx, twist_dance.fbx y house_dancing.fbx)
+    const triggerDance = (ev) => {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      if (this.phase !== PHASE.GAMEPLAY) return;
+      this.sound.unlock();
+      this.isWorking = false;
+      this.isDancing = true;
+      this.sound.startDanceMusic();
+      const info = this.character.playNextDance();
+      this._showToast(info.total > 1 ? `Baile ${info.index}/${info.total} · ¡Gabon!` : '¡A bailar!', 1400);
+      this._syncButtonsUI();
+    };
+    this.btnDance.addEventListener('pointerdown', triggerDance, { passive: false });
+
     // Botón Trabajar (alterna trabajo1.fbx / trabajo2.fbx)
     const triggerWork = (ev) => {
       if (ev) {
@@ -698,6 +718,8 @@ class HamarGreetingApp {
       }
       if (this.phase !== PHASE.GAMEPLAY) return;
       this.sound.unlock();
+      this.isDancing = false;
+      this.sound.stopDanceMusic();
       this.isWorking = true;
       this.sound.playWrenchClink(0.96 + Math.random() * 0.25);
       const info = this.character.playNextWork();
@@ -775,6 +797,11 @@ class HamarGreetingApp {
         this.isWorking = false;
         this._syncButtonsUI();
       }
+      if (this.isDancing) {
+        this.isDancing = false;
+        this.sound.stopDanceMusic();
+        this._syncButtonsUI();
+      }
       this.joyPointerId = ev.pointerId;
       this.joystick.setPointerCapture(ev.pointerId);
       updateJoyFromEvent(ev);
@@ -798,10 +825,14 @@ class HamarGreetingApp {
       const k = ev.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
         this.keys.add(k);
-        if (this.phase === PHASE.GAMEPLAY && this.isWorking) {
+        if (this.phase === PHASE.GAMEPLAY && (this.isWorking || this.isDancing)) {
           this.isWorking = false;
+          this.isDancing = false;
+          this.sound.stopDanceMusic();
           this._syncButtonsUI();
         }
+      } else if (k === 'b' && this.phase === PHASE.GAMEPLAY) {
+        triggerDance();
       } else if (k === 't' && this.phase === PHASE.GAMEPLAY) {
         triggerWork();
       } else if (k === 'e' && this.phase === PHASE.GAMEPLAY) {
@@ -859,6 +890,7 @@ class HamarGreetingApp {
   }
 
   _syncButtonsUI() {
+    this.btnDance.classList.toggle('active', this.isDancing);
     this.btnWork.classList.toggle('active', this.isWorking);
     this.btnPickup.classList.toggle('done', this.valveState !== 'ground');
     this.valveStatus.classList.toggle('hidden', this.valveState !== 'hand');
@@ -903,6 +935,8 @@ class HamarGreetingApp {
     this.phase = PHASE.PICKING_UP;
     this.phaseTime = 0;
     this.isWorking = false;
+    this.isDancing = false;
+    this.sound.stopDanceMusic();
     this.character.facePoint(CONFIG.valveStart.x, CONFIG.valveStart.z, 1);
     this.character.setState('kneel');
     this._showToast('Cogiendo llave de agua...', 1300);
@@ -940,6 +974,8 @@ class HamarGreetingApp {
     this.phase = PHASE.INSTALLING;
     this.phaseTime = 0;
     this.isWorking = false;
+    this.isDancing = false;
+    this.sound.stopDanceMusic();
     this.valveState = 'installed';
     this.gameHud.classList.add('hidden');
     this.pipeRing.visible = false;
@@ -1012,6 +1048,8 @@ class HamarGreetingApp {
     this.camera.lookAt(0, 1.18, 1.65);
 
     this.isWorking = false;
+    this.isDancing = false;
+    this.sound.stopDanceMusic();
     this.phase = PHASE.GAMEPLAY;
     this.phaseTime = 0;
     this.gameHud.classList.remove('hidden');
@@ -1058,13 +1096,26 @@ class HamarGreetingApp {
       moveZ /= len;
     }
 
-    if (len > 0.08 && !this.isWorking) {
+    if (len > 0.08 && !this.isWorking && !this.isDancing) {
       this.character.moveBy(moveX * CONFIG.walkSpeed * dt, moveZ * CONFIG.walkSpeed * dt, dt);
       this.character.setState('walk');
       this.stepTimer += dt;
       if (this.stepTimer > 0.36) {
         this.stepTimer = 0;
         this.sound.playStep();
+      }
+    } else if (this.isDancing) {
+      this.danceSparkTimer += dt;
+      if (this.danceSparkTimer > 0.14) {
+        this.danceSparkTimer = 0;
+        const p = this.character.root.position;
+        this._spawnDroplet3D(
+          new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.9, 1.4 + Math.random() * 0.6, p.z + (Math.random() - 0.5) * 0.6),
+          new THREE.Vector3((Math.random() - 0.5) * 1.5, 2.2 + Math.random() * 1.1, (Math.random() - 0.5) * 1.5),
+          Math.random() < 0.5 ? 0x7ce9ff : 0xffe49c,
+          0.62,
+          1.05
+        );
       }
     } else if (this.isWorking) {
       this.workSparkTimer += dt;

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { CONFIG } from './config.js?v=3';
+import { CONFIG } from './config.js?v=5';
 
 export class CharacterController {
   constructor(scene) {
@@ -28,6 +28,8 @@ export class CharacterController {
     this.clips = {};
     this.workActions = [];
     this.workIndex = -1;
+    this.danceActions = [];
+    this.danceIndex = -1;
     this.currentAction = null;
     this.modelContainer = null;
 
@@ -130,6 +132,7 @@ export class CharacterController {
       this.actions = {};
       this.clips = {};
       this.workActions = [];
+      this.danceActions = [];
       this.currentAction = null;
 
       // Caminar (viene dentro de walking.fbx)
@@ -158,8 +161,8 @@ export class CharacterController {
       this.setState(this.state, true);
       if (onStatus) onStatus('Fontanero listo');
 
-      // Carga rápida en segundo plano de trabajo1.fbx y trabajo2.fbx
-      this._loadWorkAnimationsInBackground(loader, fbxCfg.works || []);
+      // Carga rápida en segundo plano de trabajo1, trabajo2 y los 3 bailes
+      this._loadExtraAnimationsInBackground(loader, fbxCfg.works || [], fbxCfg.dances || []);
       return true;
     } catch (err) {
       console.warn('No se pudieron cargar los FBX del fontanero:', err);
@@ -168,8 +171,8 @@ export class CharacterController {
     }
   }
 
-  async _loadWorkAnimationsInBackground(loader, urls) {
-    const loadOne = async (url, idx) => {
+  async _loadExtraAnimationsInBackground(loader, workUrls, danceUrls) {
+    const loadWork = async (url, idx) => {
       try {
         const obj = await loader.loadAsync(url);
         if (!obj?.animations?.length || !this.baseModel || !this.mixer) return;
@@ -184,8 +187,30 @@ export class CharacterController {
         console.warn('Error cargando animación de trabajo:', url, err);
       }
     };
-    await Promise.all(urls.map((u, i) => loadOne(u, i)));
+
+    const loadDance = async (url, idx) => {
+      try {
+        const obj = await loader.loadAsync(url);
+        if (!obj?.animations?.length || !this.baseModel || !this.mixer) return;
+        const clip = this._prepareClipForModel(obj.animations[0], this.baseModel);
+        clip.name = `baile${idx + 1}`;
+        const key = `dance${idx + 1}`;
+        this._registerClip(key, clip);
+        this.danceActions[idx] = this.actions[key];
+        if (!this.actions.dance) this.actions.dance = this.actions[key];
+        this._disposeObject(obj);
+        console.info(`Baile cargado: ${clip.name} (${clip.duration.toFixed(2)}s)`);
+      } catch (err) {
+        console.warn('Error cargando baile:', url, err);
+      }
+    };
+
+    await Promise.all([
+      ...workUrls.map((u, i) => loadWork(u, i)),
+      ...danceUrls.map((u, i) => loadDance(u, i)),
+    ]);
     this.workActions = this.workActions.filter(Boolean);
+    this.danceActions = this.danceActions.filter(Boolean);
   }
 
   _cacheHandBones(model) {
@@ -443,6 +468,18 @@ export class CharacterController {
     return { index: 1, total: 1 };
   }
 
+  // Alterna entre dancing.fbx, twist_dance.fbx y house_dancing.fbx
+  playNextDance() {
+    if (this.isMixamo && this.danceActions.length > 0) {
+      this.danceIndex = (this.danceIndex + 1) % this.danceActions.length;
+      this.state = 'dance';
+      this._playAction(this.danceActions[this.danceIndex], { loopOnce: false, fade: 0.22 });
+      return { index: this.danceIndex + 1, total: this.danceActions.length };
+    }
+    this.state = 'dance';
+    return { index: 1, total: 1 };
+  }
+
   setWork(index = 0) {
     if (this.isMixamo && this.workActions.length > 0) {
       const clamped = Math.max(0, Math.min(this.workActions.length - 1, index));
@@ -467,6 +504,8 @@ export class CharacterController {
           ? (this.actions.work1 || this.actions.kneel || this.actions.idle)
           : newState === 'work2'
           ? (this.actions.work2 || this.actions.work1 || this.actions.idle)
+          : newState === 'dance'
+          ? (this.danceActions[Math.max(0, this.danceIndex)] || this.actions.dance || this.actions.idle)
           : (this.actions[newState] || this.actions.idle || Object.values(this.actions)[0]);
 
       if (targetAction && (targetAction !== this.currentAction || force)) {
@@ -519,6 +558,10 @@ export class CharacterController {
       p.hips.position.y = THREE.MathUtils.lerp(p.hips.position.y, 0.88, k);
       p.rightArm.rotation.x = -0.95 + Math.sin(t * 6) * 0.3;
       p.leftArm.rotation.x = -0.65 + Math.cos(t * 6) * 0.2;
+    } else if (this.state === 'dance') {
+      p.hips.position.y = 0.94 + Math.abs(Math.sin(t * 7)) * 0.08;
+      p.leftArm.rotation.x = -1.2 + Math.sin(t * 7) * 0.6;
+      p.rightArm.rotation.x = -1.2 - Math.sin(t * 7) * 0.6;
     } else {
       p.hips.position.y = THREE.MathUtils.lerp(p.hips.position.y, 0.94 + Math.sin(t * 2) * 0.015, k);
       p.leftLeg.rotation.x = THREE.MathUtils.lerp(p.leftLeg.rotation.x, 0, k);

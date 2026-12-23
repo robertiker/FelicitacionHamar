@@ -14,13 +14,17 @@ export class SoundEngine {
     this._carolActive = false;
     this._carolVol = 0.055;
 
-    // Música de fondo subida por el usuario
-    this.bgMusic = new Audio('./assets/musica.mp3?v=6');
+    // Música de fondo subida por el usuario (con soporte de bucle + desbloqueo automático en primer gesto)
+    this.bgMusic = new Audio('./assets/musica.mp3?v=7');
     this.bgMusic.loop = true;
     this.bgMusic.preload = 'auto';
-    this.bgMusic.volume = 0.55;
-    this._bgTargetVol = 0.55;
+    this.bgMusic.volume = 0.62;
+    this._bgTargetVol = 0.62;
+    this._bgWanted = false;
     this._volTimer = null;
+    this.bgMusic.addEventListener('error', (e) => {
+      console.error('Error cargando musica.mp3:', e, this.bgMusic.error);
+    });
   }
 
   _fadeBgMusic(target, fadeSec = 0.45) {
@@ -43,7 +47,8 @@ export class SoundEngine {
     }, 30);
   }
 
-  startBgMusic(volume = 0.55) {
+  startBgMusic(volume = 0.62) {
+    this._bgWanted = true;
     this._bgTargetVol = volume;
     if (!this.bgMusic) return;
     if (this.muted) {
@@ -51,8 +56,23 @@ export class SoundEngine {
       return;
     }
     this.bgMusic.muted = false;
-    this._fadeBgMusic(volume, 0.45);
     if (this.bgMusic.paused) {
+      try {
+        this.bgMusic.volume = volume;
+      } catch {}
+      const p = this.bgMusic.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch((err) => {
+          console.warn('Reproducción de música pendiente de interacción:', err?.message || err);
+        });
+      }
+    } else {
+      this._fadeBgMusic(volume, 0.45);
+    }
+  }
+
+  ensureBgMusicPlaying() {
+    if (this._bgWanted && !this.muted && this.bgMusic && this.bgMusic.paused) {
       this.bgMusic.play().catch(() => {});
     }
   }
@@ -69,6 +89,10 @@ export class SoundEngine {
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+    // Si se desbloquea el audio en cualquier gesto del usuario y la música debe sonar, la arrancamos
+    if (this._bgWanted && !this.muted && this.bgMusic && this.bgMusic.paused) {
+      this.bgMusic.play().catch(() => {});
     }
   }
 

@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=5';
-import { SoundEngine } from './audio.js?v=6';
+import { SoundEngine } from './audio.js?v=7';
 import { CharacterController } from './character.js?v=5';
 import { WaterGeyserOverlay } from './waterGeyser.js?v=6';
 
@@ -670,6 +670,8 @@ class HamarGreetingApp {
 
   _bindEvents() {
     window.addEventListener('resize', () => this._onResize());
+    // Reintento automático de música en cualquier toque si el navegador la bloqueó al inicio
+    window.addEventListener('pointerdown', () => this.sound.ensureBgMusicPlaying(), { passive: true });
 
     this.btnStart.addEventListener('click', () => this._startGreeting());
     this.btnReplay.addEventListener('click', () => this._replay());
@@ -902,8 +904,8 @@ class HamarGreetingApp {
       this.geyserFX.setRecipient(this.recipient);
     }
     this.sound.unlock();
+    this.sound.startBgMusic(0.62);
     this.sound.playClick(true);
-    this.sound.startBgMusic(0.55);
 
     const rootEl = document.documentElement;
     if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {});

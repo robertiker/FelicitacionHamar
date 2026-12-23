@@ -9,10 +9,10 @@
 //    donde se forma el logo de Hamar y luego "Gabon Zoriontsuak!!" con formas de agua.
 
 import * as THREE from 'three';
-import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=1';
-import { SoundEngine } from './audio.js?v=1';
-import { CharacterController } from './character.js?v=1';
-import { WaterGeyserOverlay } from './waterGeyser.js?v=1';
+import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=3';
+import { SoundEngine } from './audio.js?v=3';
+import { CharacterController } from './character.js?v=3';
+import { WaterGeyserOverlay } from './waterGeyser.js?v=4';
 
 const PHASE = {
   TITLE: 'TITLE',
@@ -234,7 +234,7 @@ class HamarGreetingApp {
 
     // 2. Fondo panorámico curvo de la plaza nocturna de Bilbao
     const loader = new THREE.TextureLoader();
-    const bgTex = loader.load('./assets/scene_bg.jpg');
+    const bgTex = loader.load('./assets/scene_bg.jpg?v=3');
     bgTex.colorSpace = THREE.SRGBColorSpace;
     bgTex.wrapS = THREE.RepeatWrapping;
     bgTex.repeat.x = -1;
@@ -263,30 +263,37 @@ class HamarGreetingApp {
       this.fairyLights.push({ mesh: bulb, phase: i * 0.55 });
     }
 
-    // 4. Cartel discreto con el logo de HAMAR CLIMATIZACIÓN en una peana luminosa de fondo a la izquierda
-    const logoTex = loader.load('./assets/logo_hamar.png');
+    // 4. Cartel luminoso con el logo oficial de HAMAR CLIMATIZACIÓN sobre fondo blanco nítido
+    const logoTex = loader.load('./assets/logo_hamar.png?v=3');
     logoTex.colorSpace = THREE.SRGBColorSpace;
     const signGroup = new THREE.Group();
-    signGroup.position.set(-4.35, 0, -2.4);
-    signGroup.rotation.y = 0.34;
+    signGroup.position.set(-4.5, 0, -2.65);
+    signGroup.rotation.y = 0.32;
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x243a54, roughness: 0.45, metalness: 0.65 });
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.2, 12), poleMat);
-    post.position.y = 1.1;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.45, 12), poleMat);
+    post.position.set(0, 0.72, -0.04);
     signGroup.add(post);
 
     const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(2.35, 1.48, 0.12),
+      new THREE.BoxGeometry(2.42, 1.54, 0.12),
       new THREE.MeshStandardMaterial({ color: 0x1a4b80, roughness: 0.32, metalness: 0.55 })
     );
-    frame.position.y = 2.0;
+    frame.position.set(0, 2.15, -0.02);
     frame.castShadow = true;
     signGroup.add(frame);
 
-    const board = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.16, 1.32),
-      new THREE.MeshBasicMaterial({ map: logoTex })
+    const backing = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.24, 1.36),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
-    board.position.set(0, 2.0, 0.068);
+    backing.position.set(0, 2.15, 0.045);
+    signGroup.add(backing);
+
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 1.28),
+      new THREE.MeshBasicMaterial({ map: logoTex, transparent: true })
+    );
+    board.position.set(0, 2.15, 0.052);
     signGroup.add(board);
     this.scene.add(signGroup);
 
@@ -473,54 +480,137 @@ class HamarGreetingApp {
     this.geyser3D.visible = false;
     this.scene.add(this.geyser3D);
 
-    // Textura vertical con estrías de agua y espuma en movimiento
-    const wc = document.createElement('canvas');
-    wc.width = 256;
-    wc.height = 512;
-    const wctx = wc.getContext('2d');
-    const bg = wctx.createLinearGradient(0, 0, 256, 0);
-    bg.addColorStop(0, 'rgba(53, 180, 240, 0.28)');
-    bg.addColorStop(0.5, 'rgba(235, 252, 255, 0.92)');
-    bg.addColorStop(1, 'rgba(53, 180, 240, 0.28)');
-    wctx.fillStyle = bg;
-    wctx.fillRect(0, 0, 256, 512);
-    for (let i = 0; i < 65; i++) {
-      wctx.fillStyle = Math.random() < 0.55 ? 'rgba(255,255,255,0.68)' : 'rgba(85,212,255,0.52)';
-      const sx = Math.random() * 256;
-      const sy = Math.random() * 512;
-      wctx.fillRect(sx, sy, 3 + Math.random() * 9, 28 + Math.random() * 64);
-    }
-    this.geyserTex = new THREE.CanvasTexture(wc);
-    this.geyserTex.wrapS = THREE.RepeatWrapping;
-    this.geyserTex.wrapT = THREE.RepeatWrapping;
-    this.geyserTex.repeat.set(1, 3);
+    // Textura realista de agua fluyendo (ondas sinuosas, espuma, burbujas y degradado vertical en los bordes)
+    const makeWaterTexture = (seedShift = 0, foamHeavy = false) => {
+      const wc = document.createElement('canvas');
+      wc.width = 512;
+      wc.height = 512;
+      const wctx = wc.getContext('2d');
 
-    const colGeo = new THREE.CylinderGeometry(0.46, 0.19, 1.0, 20, 1, true);
+      // Base azul agua realista translúcida (no blanco plano)
+      const bg = wctx.createLinearGradient(0, 0, 512, 0);
+      bg.addColorStop(0, 'rgba(14, 96, 168, 0.25)');
+      bg.addColorStop(0.25, 'rgba(34, 152, 224, 0.72)');
+      bg.addColorStop(0.5, foamHeavy ? 'rgba(220, 250, 255, 0.94)' : 'rgba(118, 224, 255, 0.86)');
+      bg.addColorStop(0.75, 'rgba(34, 152, 224, 0.72)');
+      bg.addColorStop(1, 'rgba(14, 96, 168, 0.25)');
+      wctx.fillStyle = bg;
+      wctx.fillRect(0, 0, 512, 512);
+
+      // Corrientes sinuosas verticales que se repiten perfectamente (tiling sin costura)
+      for (let i = 0; i < 68; i++) {
+        const xBase = (i / 68) * 512 + (Math.random() - 0.5) * 20;
+        const amp = 8 + Math.random() * 18;
+        const cycles = 1 + Math.floor(Math.random() * 3);
+        const phase = Math.random() * Math.PI * 2 + seedShift;
+        const isFoam = Math.random() < (foamHeavy ? 0.65 : 0.42);
+
+        wctx.beginPath();
+        for (let y = 0; y <= 512; y += 8) {
+          const x = xBase + Math.sin((y / 512) * Math.PI * 2 * cycles + phase) * amp;
+          if (y === 0) wctx.moveTo(x, y);
+          else wctx.lineTo(x, y);
+        }
+        wctx.strokeStyle = isFoam
+          ? `rgba(240, 253, 255, ${0.34 + Math.random() * 0.42})`
+          : `rgba(18, 128, 206, ${0.32 + Math.random() * 0.36})`;
+        wctx.lineWidth = isFoam ? 3 + Math.random() * 7 : 6 + Math.random() * 11;
+        wctx.lineCap = 'round';
+        wctx.stroke();
+      }
+
+      // Burbujas y destellos líquidos
+      for (let i = 0; i < 220; i++) {
+        const bx = Math.random() * 512;
+        const by = Math.random() * 512;
+        const r = 2 + Math.random() * 5.5;
+        wctx.fillStyle = Math.random() < 0.62
+          ? `rgba(255, 255, 255, ${0.32 + Math.random() * 0.48})`
+          : `rgba(92, 214, 255, ${0.28 + Math.random() * 0.38})`;
+        wctx.beginPath();
+        wctx.ellipse(bx, by, r * 0.72, r * 1.9, (Math.random() - 0.5) * 0.25, 0, Math.PI * 2);
+        wctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(wc);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 3);
+      return tex;
+    };
+
+    // Mapa alfa vertical para desvanecer la punta superior del chorro de agua suavemente
+    const alphaCanvas = document.createElement('canvas');
+    alphaCanvas.width = 64;
+    alphaCanvas.height = 256;
+    const actx = alphaCanvas.getContext('2d');
+    const ag = actx.createLinearGradient(0, 0, 0, 256);
+    ag.addColorStop(0, '#000000');
+    ag.addColorStop(0.24, '#ffffff');
+    ag.addColorStop(0.95, '#ffffff');
+    ag.addColorStop(1, '#bbbbbb');
+    actx.fillStyle = ag;
+    actx.fillRect(0, 0, 64, 256);
+    const alphaTex = new THREE.CanvasTexture(alphaCanvas);
+
+    this.geyserTex = makeWaterTexture(0, false);
+    this.geyserCoreTex = makeWaterTexture(1.7, true);
+
+    const colGeo = new THREE.CylinderGeometry(0.88, 0.21, 1.0, 24, 1, true);
     colGeo.translate(0, 0.5, 0);
     this.geyserColumn = new THREE.Mesh(
       colGeo,
       new THREE.MeshBasicMaterial({
         map: this.geyserTex,
+        alphaMap: alphaTex,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.9,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
     this.geyser3D.add(this.geyserColumn);
 
-    const coreGeo = new THREE.CylinderGeometry(0.24, 0.13, 1.0, 14, 1, true);
+    const coreGeo = new THREE.CylinderGeometry(0.42, 0.14, 1.0, 18, 1, true);
     coreGeo.translate(0, 0.5, 0);
     this.geyserCore = new THREE.Mesh(
       coreGeo,
       new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        map: this.geyserCoreTex,
+        alphaMap: alphaTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
     this.geyser3D.add(this.geyserCore);
+
+    // Penacho de espuma suave (textura radial sin bordes geométricos) en la punta superior
+    const plumeCanvas = document.createElement('canvas');
+    plumeCanvas.width = 128;
+    plumeCanvas.height = 128;
+    const pctx = plumeCanvas.getContext('2d');
+    const prg = pctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    prg.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    prg.addColorStop(0.35, 'rgba(135, 232, 255, 0.62)');
+    prg.addColorStop(1, 'rgba(40, 160, 230, 0)');
+    pctx.fillStyle = prg;
+    pctx.fillRect(0, 0, 128, 128);
+    const plumeTex = new THREE.CanvasTexture(plumeCanvas);
+    this.geyserPlume = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: plumeTex,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.geyserPlume.position.y = 1.0;
+    this.geyserPlume.scale.set(2.8, 3.6, 1);
+    this.geyser3D.add(this.geyserPlume);
 
     this.geyserFoamBase = new THREE.Mesh(
       new THREE.TorusGeometry(0.32, 0.11, 10, 24),
@@ -840,7 +930,9 @@ class HamarGreetingApp {
     this.phase = PHASE.GAMEPLAY;
     this.phaseTime = 0;
     this.character.setState('idle');
-    this._showToast('¡Llévala a la tubería!', 2100);
+    if (!this._isNearPipe()) {
+      this._showToast('¡Llévala a la tubería!', 1900);
+    }
     this._syncButtonsUI();
   }
 
@@ -879,6 +971,7 @@ class HamarGreetingApp {
   _enterFinale() {
     this.phase = PHASE.FINALE;
     this.phaseTime = 0;
+    this.geyser3D.visible = false;
     this.finaleSkyBg.classList.remove('hidden');
     requestAnimationFrame(() => {
       this.finaleSkyBg.classList.add('visible');
@@ -1120,9 +1213,21 @@ class HamarGreetingApp {
     const p = Math.min(1, this.phaseTime / dur);
     const height = 1.5 + Math.pow(p, 0.72) * 26.0;
 
-    this.geyserTex.offset.y -= dt * 3.8;
+    this.geyserTex.offset.y -= dt * 3.4;
+    this.geyserTex.offset.x += dt * 0.25;
+    if (this.geyserCoreTex) {
+      this.geyserCoreTex.offset.y -= dt * 4.8;
+      this.geyserCoreTex.offset.x -= dt * 0.4;
+    }
+    this.geyserColumn.rotation.y += dt * 1.4;
+    this.geyserCore.rotation.y -= dt * 2.2;
     this.geyserColumn.scale.set(1 + Math.sin(this.phaseTime * 18) * 0.12, height, 1 + Math.cos(this.phaseTime * 16) * 0.12);
-    this.geyserCore.scale.set(1 + Math.random() * 0.15, height, 1 + Math.random() * 0.15);
+    this.geyserCore.scale.set(1 + Math.random() * 0.14, height, 1 + Math.random() * 0.14);
+    if (this.geyserPlume) {
+      this.geyserPlume.position.y = height;
+      const ps = 2.4 + Math.sin(this.phaseTime * 24) * 0.55;
+      this.geyserPlume.scale.set(ps, ps * 1.45, 1);
+    }
     this.geyserFoamBase.scale.setScalar(1.0 + Math.sin(this.phaseTime * 22) * 0.25);
 
     this.pipeLight.position.set(0, Math.min(10, 1.75 + height * 0.35), 0.5);

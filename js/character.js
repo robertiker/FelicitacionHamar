@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { CONFIG } from './config.js?v=1';
+import { CONFIG } from './config.js?v=3';
 
 export class CharacterController {
   constructor(scene) {
@@ -281,14 +281,21 @@ export class CharacterController {
     const texUrl = CONFIG.mixamo?.fbx?.texture;
     if (texUrl) {
       const texLoader = new THREE.TextureLoader();
+      texLoader.setCrossOrigin('anonymous');
       try {
-        fallbackTex = await texLoader.loadAsync(texUrl + '?v=1');
+        fallbackTex = await texLoader.loadAsync(texUrl + '?v=3');
+      } catch {
+        try {
+          fallbackTex = await texLoader.loadAsync(texUrl);
+        } catch (err) {
+          console.error('No se pudo cargar fontanero_tex.jpg:', err);
+        }
+      }
+      if (fallbackTex) {
         fallbackTex.colorSpace = THREE.SRGBColorSpace;
         fallbackTex.flipY = true;
         fallbackTex.anisotropy = 4;
         fallbackTex.needsUpdate = true;
-      } catch (err) {
-        console.warn('No se pudo cargar fontanero_tex.jpg:', err);
       }
     }
 
@@ -296,6 +303,7 @@ export class CharacterController {
       if (!child.isMesh) return;
       child.castShadow = true;
       child.receiveShadow = false;
+      child.frustumCulled = false;
 
       if (child.geometry) {
         if (!child.geometry.getAttribute('uv') && child.geometry.getAttribute('uv1')) {
@@ -309,23 +317,28 @@ export class CharacterController {
       const origMats = Array.isArray(child.material) ? child.material : [child.material];
       const newMats = origMats.map((mat) => {
         const embeddedMap = mat && mat.map ? mat.map : null;
-        if (embeddedMap) embeddedMap.colorSpace = THREE.SRGBColorSpace;
+        if (embeddedMap) {
+          embeddedMap.colorSpace = THREE.SRGBColorSpace;
+          embeddedMap.needsUpdate = true;
+        }
         const activeMap = fallbackTex || embeddedMap;
         if (activeMap) {
-          return new THREE.MeshStandardMaterial({
+          const basic = new THREE.MeshBasicMaterial({
             map: activeMap,
             color: 0xffffff,
-            emissive: 0x385270,
-            emissiveMap: activeMap,
-            emissiveIntensity: 0.42,
-            roughness: 0.72,
-            metalness: 0.04,
+            toneMapped: false,
             side: THREE.DoubleSide,
+            transparent: false,
+            opacity: 1,
+            depthWrite: true,
+            fog: false,
           });
+          basic.needsUpdate = true;
+          return basic;
         }
-        return new THREE.MeshStandardMaterial({
-          color: 0x244c80,
-          roughness: 0.72,
+        return new THREE.MeshBasicMaterial({
+          color: 0x2a5ea8,
+          toneMapped: false,
           side: THREE.DoubleSide,
         });
       });

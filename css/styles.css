@@ -64,7 +64,7 @@ html, body {
   opacity: 0;
   background:
     linear-gradient(180deg, rgba(2, 8, 22, 0.86) 0%, rgba(4, 16, 38, 0.62) 55%, rgba(6, 20, 42, 0.25) 100%),
-    url("../assets/finale_sky_bg.jpg") center 88% / cover no-repeat;
+    url("../assets/finale_sky_bg.jpg?v=3") center 88% / cover no-repeat;
   transition: opacity 1.05s ease;
 }
 .finale-sky-bg.visible {
@@ -101,7 +101,7 @@ html, body {
 }
 
 .intro-plaza {
-  background-image: url("../assets/start_bg.jpg");
+  background-image: url("../assets/start_bg.jpg?v=3");
   opacity: 1;
 }
 
@@ -147,7 +147,7 @@ html, body {
 .start-bg {
   position: absolute;
   inset: -3%;
-  background: url("../assets/start_bg.jpg") center 54% / cover no-repeat;
+  background: url("../assets/start_bg.jpg?v=3") center 54% / cover no-repeat;
   animation: slowDrift 16s ease-in-out infinite alternate;
   filter: saturate(1.1) brightness(0.84);
 }
@@ -680,7 +680,7 @@ html, body {
   padding: 32px 24px;
   background:
     linear-gradient(180deg, rgba(4, 13, 29, 0.88) 0%, rgba(4, 13, 29, 0.96) 100%),
-    url("../assets/start_bg.jpg") center / cover no-repeat;
+    url("../assets/start_bg.jpg?v=3") center / cover no-repeat;
 }
 
 @media (orientation: portrait) and (max-width: 900px) {

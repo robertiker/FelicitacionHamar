@@ -38,7 +38,11 @@ export class WaterGeyserOverlay {
       this._buildCleanLogoCanvas();
       this._sampleLogoPoints();
     };
-    this.logoImg.src = './assets/logo_hamar.png?v=1';
+    this.logoImg.src = './assets/logo_hamar.png?v=3';
+
+    // Textura de agua en movimiento para el chorro 2D del géiser
+    this.waterJetTex = this._buildWaterStreamCanvas();
+    this.waterScroll = 0;
 
     this.textPoints = [];
     this.textBottomPoints = [];
@@ -71,6 +75,13 @@ export class WaterGeyserOverlay {
 
     if (this.logoLoaded) this._sampleLogoPoints();
     this._sampleTextPoints();
+    if ((this.mode === 'text' || this.mode === 'dissolve') && this.textPoints.length > 0 && this.particles.length > 0) {
+      this.particles.forEach((pt, idx) => {
+        const target = this.textPoints[idx % this.textPoints.length];
+        pt.tx = target.tx;
+        pt.ty = target.ty;
+      });
+    }
   }
 
   _initSnow() {
@@ -102,15 +113,72 @@ export class WaterGeyserOverlay {
     }
   }
 
-  // Convierte el fondo blanco del logo Hamar en transparente y realza los tonos agua luminosos
+  // Textura vertical procedural de agua fluyendo (ondas, espuma y burbujas)
+  _buildWaterStreamCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 192;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+
+    const base = ctx.createLinearGradient(0, 0, c.width, 0);
+    base.addColorStop(0, 'rgba(18, 108, 178, 0)');
+    base.addColorStop(0.18, 'rgba(28, 148, 220, 0.58)');
+    base.addColorStop(0.5, 'rgba(205, 246, 255, 0.92)');
+    base.addColorStop(0.82, 'rgba(28, 148, 220, 0.58)');
+    base.addColorStop(1, 'rgba(18, 108, 178, 0)');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Corrientes sinuosas orgánicas de agua y espuma
+    for (let i = 0; i < 42; i++) {
+      const startX = 24 + Math.random() * (c.width - 48);
+      const amp = 4 + Math.random() * 11;
+      const freq = (Math.PI * 2) / (128 + Math.random() * 128);
+      const phase = Math.random() * Math.PI * 2;
+      ctx.beginPath();
+      for (let y = 0; y <= c.height; y += 12) {
+        const x = startX + Math.sin(y * freq + phase) * amp;
+        if (y === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      const isFoam = Math.random() < 0.55;
+      ctx.strokeStyle = isFoam
+        ? `rgba(240, 252, 255, ${0.32 + Math.random() * 0.42})`
+        : `rgba(34, 152, 228, ${0.28 + Math.random() * 0.36})`;
+      ctx.lineWidth = isFoam ? 2 + Math.random() * 5 : 4 + Math.random() * 7;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    // Burbujas y brillos especulares
+    for (let i = 0; i < 120; i++) {
+      const bx = 26 + Math.random() * (c.width - 52);
+      const by = Math.random() * c.height;
+      const r = 1.2 + Math.random() * 3.8;
+      ctx.fillStyle = Math.random() < 0.6
+        ? `rgba(255, 255, 255, ${0.3 + Math.random() * 0.45})`
+        : `rgba(110, 222, 255, ${0.28 + Math.random() * 0.36})`;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, r * 0.72, r * 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return c;
+  }
+
+  // Limpia y escala el logo Hamar a 2x con nitidez cristalina y tonos agua/hielo legibles
   _buildCleanLogoCanvas() {
     if (!this.logoLoaded) return;
-    const w = this.logoImg.naturalWidth || this.logoImg.width || 400;
-    const h = this.logoImg.naturalHeight || this.logoImg.height || 260;
+    const natW = this.logoImg.naturalWidth || this.logoImg.width || 400;
+    const natH = this.logoImg.naturalHeight || this.logoImg.height || 242;
+    const w = natW * 2;
+    const h = natH * 2;
     const off = document.createElement('canvas');
     off.width = w;
     off.height = h;
     const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.clearRect(0, 0, w, h);
     octx.drawImage(this.logoImg, 0, 0, w, h);
 
     const imgData = octx.getImageData(0, 0, w, h);
@@ -119,31 +187,34 @@ export class WaterGeyserOverlay {
       const r = d[i];
       const g = d[i + 1];
       const b = d[i + 2];
-      // Detecta fondo blanco/gris claro
+      const a = d[i + 3];
+
+      if (a < 32) {
+        d[i + 3] = 0;
+        continue;
+      }
       const minC = Math.min(r, g, b);
       const maxC = Math.max(r, g, b);
-      const sat = maxC - minC;
-      if (minC > 228 && sat < 28) {
+      if (minC > 228 && maxC - minC < 28) {
         d[i + 3] = 0;
-      } else {
-        // Suaviza bordes anti-aliased y transforma los azules oscuros en brillo agua/celeste visible sobre cielo nocturno
-        const whiteness = Math.max(0, (minC - 160) / 72);
-        const alpha = minC > 160 && sat < 40 ? Math.max(0, 1 - whiteness) : 1;
-        d[i + 3] = Math.floor(255 * Math.min(1, alpha * 1.15));
-        // Realza el tono azul Hamar para que brille como agua iluminada de noche
-        const lum = (r + g + b) / 3;
-        if (lum < 140) {
-          // Azul marino -> azul agua eléctrico luminoso
-          d[i] = Math.min(255, Math.floor(r * 1.35 + 42));
-          d[i + 1] = Math.min(255, Math.floor(g * 1.45 + 95));
-          d[i + 2] = Math.min(255, Math.floor(b * 1.3 + 98));
-        } else {
-          // Celeste -> blanco espuma / cian brillante
-          d[i] = Math.min(255, Math.floor(r * 1.15 + 32));
-          d[i + 1] = Math.min(255, Math.floor(g * 1.12 + 38));
-          d[i + 2] = Math.min(255, Math.floor(b * 1.05 + 24));
-        }
+        continue;
       }
+
+      // Colores nítidos de agua iluminada manteniendo contraste limpio entre azul marino y celeste
+      const lum = (r + g + b) / 3;
+      if (lum < 128) {
+        // Azul marino Hamar -> celeste eléctrico limpio (muy legible sobre cielo nocturno)
+        d[i] = Math.min(255, Math.floor(r * 0.9 + 52));
+        d[i + 1] = Math.min(255, Math.floor(g * 1.15 + 118));
+        d[i + 2] = Math.min(255, Math.floor(b * 1.15 + 118));
+      } else {
+        // Celeste del arco superior -> espuma cristalina luminosa
+        d[i] = Math.min(255, Math.floor(r * 1.05 + 80));
+        d[i + 1] = Math.min(255, Math.floor(g * 1.05 + 62));
+        d[i + 2] = Math.min(255, Math.floor(b * 1.05 + 36));
+      }
+      // Contraste de borde limpio para evitar aspecto borroso
+      d[i + 3] = a > 155 ? 255 : Math.min(255, Math.floor(a * 1.2));
     }
     octx.putImageData(imgData, 0, 0);
     this.logoCleanCanvas = off;
@@ -152,7 +223,7 @@ export class WaterGeyserOverlay {
   _sampleLogoPoints() {
     if (!this.logoCleanCanvas) return;
     const src = this.logoCleanCanvas;
-    const offW = 300;
+    const offW = 360;
     const offH = Math.round(offW * (src.height / src.width));
     const off = document.createElement('canvas');
     off.width = offW;
@@ -161,24 +232,31 @@ export class WaterGeyserOverlay {
     octx.drawImage(src, 0, 0, offW, offH);
     const data = octx.getImageData(0, 0, offW, offH).data;
 
-    const candidates = [];
+    // Prioriza el contorno y puntos finos para no tapar la nitidez de "HAMAR" y "CLIMATIZACIÓN"
+    const edges = [];
+    const inner = [];
     const step = 2;
-    for (let y = 0; y < offH; y += step) {
-      for (let x = 0; x < offW; x += step) {
+    for (let y = step; y < offH - step; y += step) {
+      for (let x = step; x < offW - step; x += step) {
         const idx = (y * offW + x) * 4;
-        if (data[idx + 3] > 90) {
-          candidates.push({
+        if (data[idx + 3] > 140) {
+          const nUp = data[((y - step) * offW + x) * 4 + 3];
+          const nDn = data[((y + step) * offW + x) * 4 + 3];
+          const nLt = data[(y * offW + (x - step)) * 4 + 3];
+          const nRt = data[(y * offW + (x + step)) * 4 + 3];
+          const isEdge = nUp < 100 || nDn < 100 || nLt < 100 || nRt < 100;
+          const pt = {
             nx: (x - offW / 2) / offW,
             ny: (y - offH / 2) / offW,
-            r: data[idx],
-            g: data[idx + 1],
-            b: data[idx + 2],
-          });
+          };
+          if (isEdge) edges.push(pt);
+          else if (Math.random() < 0.25) inner.push(pt);
         }
       }
     }
 
-    const maxPts = 2400;
+    const candidates = [...edges, ...inner];
+    const maxPts = 1800;
     if (candidates.length > maxPts) {
       const picked = [];
       const stride = candidates.length / maxPts;
@@ -322,7 +400,7 @@ export class WaterGeyserOverlay {
     this.flashAlpha = 0.72;
     const cx = this.width * 0.5;
     const cy = this.height * 0.42;
-    const logoWidth = Math.min(this.width * 0.56, this.height * 0.92, 520);
+    const logoWidth = Math.min(this.width * 0.44, this.height * 0.72, 420);
 
     if (this.sound) this.sound.playHamarReveal();
 
@@ -335,12 +413,12 @@ export class WaterGeyserOverlay {
       const tx = cx + p.nx * logoWidth;
       const ty = cy + p.ny * logoWidth;
       const ang = Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 0.5;
-      const speed = 130 + Math.random() * 340;
+      const speed = 120 + Math.random() * 310;
       const tone = Math.random();
       const color =
-        tone < 0.28 ? '#f0fcff' :
-        tone < 0.68 ? '#6ce0ff' :
-        '#2898e0';
+        tone < 0.35 ? '#f4fdff' :
+        tone < 0.78 ? '#7ee6ff' :
+        '#34a8eb';
       return {
         x: cx + (Math.random() - 0.5) * 40,
         y: this.height * 0.72,
@@ -348,8 +426,8 @@ export class WaterGeyserOverlay {
         vy: Math.sin(ang) * speed - 120,
         tx,
         ty,
-        size: 1.5 + Math.random() * 2.1,
-        alpha: 1,
+        size: 0.9 + Math.random() * 1.15,
+        alpha: 0.9,
         color,
         phase: Math.random() * Math.PI * 2 + i * 0.01,
         driftX: (Math.random() - 0.5) * 140,
@@ -385,28 +463,29 @@ export class WaterGeyserOverlay {
 
   spawnWaterFountainBurst(originX, sideDir = 0, power = 1.0) {
     const baseY = this.height * 0.96;
-    const count = 42;
+    const count = 48;
     for (let i = 0; i < count; i++) {
-      const spread = (Math.random() - 0.5) * 110 + sideDir * (45 + Math.random() * 90);
-      const vy = -(320 + Math.random() * 340) * power;
+      const spread = (Math.random() - 0.5) * 125 + sideDir * (45 + Math.random() * 95);
+      const vy = -(340 + Math.random() * 340) * power;
       this.droplets.push({
-        x: originX + (Math.random() - 0.5) * 12,
+        x: originX + (Math.random() - 0.5) * 14,
         y: baseY,
         vx: spread,
         vy,
         life: 0,
-        maxLife: 1.3 + Math.random() * 0.9,
-        size: 1.6 + Math.random() * 2.8,
-        color: Math.random() < 0.36 ? '#f4fdff' : (Math.random() < 0.72 ? '#70e2ff' : '#2393db'),
+        maxLife: 1.3 + Math.random() * 0.95,
+        size: 1.6 + Math.random() * 2.9,
+        color: Math.random() < 0.38 ? '#f4fdff' : (Math.random() < 0.72 ? '#70e2ff' : '#2393db'),
       });
     }
-    this.ripples.push({ x: originX, y: baseY - 12, r: 8, maxR: 72, alpha: 0.45, color: '#8eeeff' });
+    this.ripples.push({ x: originX, y: baseY - 12, r: 8, maxR: 54, alpha: 0.3, color: '#8eeeff' });
     if (this.sound) this.sound.playWaterSplash();
   }
 
   update(dt) {
     this.totalTime += dt;
     this.modeTime += dt;
+    this.waterScroll = (this.waterScroll + dt * 520) % 512;
 
     // Nieve invernal sutil
     for (const s of this.snowflakes) {
@@ -484,7 +563,7 @@ export class WaterGeyserOverlay {
         this.triggerLogoSplash();
       }
     } else if (this.mode === 'burst') {
-      this.geyserStrength = Math.max(0.28, 1 - this.modeTime * 0.55);
+      this.geyserStrength = Math.max(0, 1 - this.modeTime * 0.9);
       const k = Math.min(1, dt * (this.modeTime < 0.4 ? 2.0 : 5.0));
       for (const pt of this.particles) {
         pt.vx *= Math.pow(0.1, dt);
@@ -505,13 +584,13 @@ export class WaterGeyserOverlay {
         this.spawnWaterFountainBurst(this.width * 0.84, -0.35, 0.85);
       }
     } else if (this.mode === 'crest') {
-      this.geyserStrength = Math.max(0.18, this.geyserStrength - dt * 0.08);
+      this.geyserStrength = Math.max(0, this.geyserStrength - dt * 0.45);
       const k = Math.min(1, dt * 6.5);
       for (const pt of this.particles) {
         pt.x += (pt.tx - pt.x) * k + Math.sin(this.totalTime * 2.5 + pt.phase) * 0.35;
         pt.y += (pt.ty - pt.y) * k + Math.cos(this.totalTime * 2.8 + pt.phase) * 0.35;
       }
-      this.logoGlowAlpha = 0.82 + Math.sin(this.totalTime * 3.0) * 0.08;
+      this.logoGlowAlpha = 0.96;
 
       this.fountainTimer += dt;
       if (this.fountainTimer > 1.65) {
@@ -523,6 +602,8 @@ export class WaterGeyserOverlay {
       if (this.modeTime > 2.95) {
         this.mode = 'dissolve';
         this.modeTime = 0;
+        // Re-muestrea las coordenadas exactas del texto al tamaño actual de pantalla
+        this._sampleTextPoints();
         const tPts = this.textPoints;
         if (tPts.length > 0) {
           const targetCount = Math.max(this.particles.length, tPts.length);
@@ -549,6 +630,7 @@ export class WaterGeyserOverlay {
             pt.ty = target.ty;
             pt.vx = pt.driftX * 0.85;
             pt.vy = pt.driftY * 0.65;
+            pt.size = 1.4 + Math.random() * 2.1;
             pt.alpha = 1;
             const tone = Math.random();
             pt.color = tone < 0.34 ? '#f5fdff' : (tone < 0.78 ? '#70e7ff' : '#239ae5');
@@ -559,7 +641,7 @@ export class WaterGeyserOverlay {
       }
     } else if (this.mode === 'dissolve') {
       this.logoGlowAlpha = Math.max(0, 0.82 * (1 - this.modeTime / 1.1));
-      this.geyserStrength = Math.max(0.22, this.geyserStrength);
+      this.geyserStrength = Math.max(0, this.geyserStrength - dt * 0.5);
       const pull = Math.min(1, Math.max(0, (this.modeTime - 0.32) / 1.25));
       const k = Math.min(1, dt * (0.9 + pull * 5.0));
 
@@ -585,7 +667,7 @@ export class WaterGeyserOverlay {
       }
     } else if (this.mode === 'text') {
       this.logoGlowAlpha = 0;
-      this.geyserStrength = 0.22 + Math.sin(this.totalTime * 2.2) * 0.04;
+      this.geyserStrength = 0;
       this.textLiquidAlpha = 0.86 + Math.sin(this.totalTime * 2.4) * 0.08;
       const k = Math.min(1, dt * 5.8);
       for (const pt of this.particles) {
@@ -650,56 +732,61 @@ export class WaterGeyserOverlay {
       ctx.fill();
     }
 
-    // Columna de agua del géiser subiendo desde abajo hacia el cielo
-    if (this.geyserStrength > 0.02 && this.mode !== 'snow') {
+    // Columna de agua del géiser con textura líquida en movimiento ascendente
+    if (this.geyserStrength > 0.03 && this.mode !== 'snow' && this.waterJetTex) {
       const cx = this.width * 0.5;
       const topY = this.mode === 'geyser'
         ? this.height * (1.0 - Math.pow(Math.min(1, this.modeTime / 1.45), 0.72) * 0.62)
         : this.height * 0.52;
-      const baseW = (this.mode === 'geyser' ? 46 : 24) * this.geyserStrength;
-      const sway = Math.sin(this.totalTime * 11) * 4;
+      const colH = Math.max(10, this.height - topY);
+      const colW = (this.mode === 'geyser' ? 116 : 68) * this.geyserStrength;
+      const sway = Math.sin(this.totalTime * 9) * 5;
 
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const colGrad = ctx.createLinearGradient(cx, this.height, cx, topY);
-      colGrad.addColorStop(0, `rgba(215, 248, 255, ${0.72 * this.geyserStrength})`);
-      colGrad.addColorStop(0.45, `rgba(80, 212, 255, ${0.5 * this.geyserStrength})`);
-      colGrad.addColorStop(1, 'rgba(60, 190, 255, 0)');
-
-      ctx.fillStyle = colGrad;
+      ctx.globalAlpha = Math.min(0.92, this.geyserStrength * 0.92);
+      // Recorta en forma orgánica ligeramente acampanada
       ctx.beginPath();
-      ctx.moveTo(cx - baseW * 1.35, this.height);
-      ctx.quadraticCurveTo(cx - baseW * 0.5 + sway, (this.height + topY) * 0.5, cx - baseW * 0.15 + sway, topY);
-      ctx.lineTo(cx + baseW * 0.15 + sway, topY);
-      ctx.quadraticCurveTo(cx + baseW * 0.5 + sway, (this.height + topY) * 0.5, cx + baseW * 1.35, this.height);
+      ctx.moveTo(cx - colW * 0.62, this.height);
+      ctx.quadraticCurveTo(cx - colW * 0.35 + sway, (this.height + topY) * 0.5, cx - colW * 0.24 + sway, topY);
+      ctx.lineTo(cx + colW * 0.24 + sway, topY);
+      ctx.quadraticCurveTo(cx + colW * 0.35 + sway, (this.height + topY) * 0.5, cx + colW * 0.62, this.height);
       ctx.closePath();
-      ctx.fill();
+      ctx.clip();
 
-      // Núcleo blanco espumoso central
-      const coreW = baseW * 0.42;
-      const coreGrad = ctx.createLinearGradient(cx, this.height, cx, topY);
-      coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.9 * this.geyserStrength})`);
-      coreGrad.addColorStop(0.65, `rgba(180, 244, 255, ${0.42 * this.geyserStrength})`);
-      coreGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = coreGrad;
-      ctx.fillRect(cx - coreW + sway * 0.4, topY, coreW * 2, this.height - topY);
+      // Desplazamiento vertical ascendente continuo de la textura de agua
+      const sy = Math.floor(this.waterScroll);
+      const tileH = 512;
+      const startY = this.height - (sy % tileH);
+      for (let y = startY; y > topY - tileH; y -= tileH) {
+        ctx.drawImage(this.waterJetTex, cx - colW * 0.68 + sway * 0.5, y, colW * 1.36, tileH);
+      }
+
+      // Desvanecimiento suave en la cima del chorro
+      ctx.globalCompositeOperation = 'destination-out';
+      const fadeTop = ctx.createLinearGradient(0, topY, 0, topY + Math.min(110, colH * 0.35));
+      fadeTop.addColorStop(0, 'rgba(0,0,0,1)');
+      fadeTop.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fadeTop;
+      ctx.fillRect(cx - colW, topY, colW * 2, 120);
       ctx.restore();
     }
 
-    // Logo HAMAR CLIMATIZACIÓN resplandeciendo en agua cristalina
+    // Logo HAMAR CLIMATIZACIÓN nítido con halo acuático limpio
     if (this.logoCleanCanvas && this.logoGlowAlpha > 0.01) {
-      const logoW = Math.min(this.width * 0.56, this.height * 0.92, 520);
+      const logoW = Math.min(this.width * 0.44, this.height * 0.72, 420);
       const logoH = logoW * (this.logoCleanCanvas.height / this.logoCleanCanvas.width);
       ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.globalAlpha = Math.min(1, this.logoGlowAlpha);
-      ctx.shadowColor = 'rgba(72, 212, 255, 0.95)';
-      ctx.shadowBlur = 32;
+      ctx.shadowColor = 'rgba(58, 202, 255, 0.78)';
+      ctx.shadowBlur = 10;
       ctx.drawImage(
         this.logoCleanCanvas,
-        this.width * 0.5 - logoW / 2,
-        this.height * 0.42 - logoH / 2,
-        logoW,
-        logoH
+        Math.round(this.width * 0.5 - logoW / 2),
+        Math.round(this.height * 0.42 - logoH / 2),
+        Math.round(logoW),
+        Math.round(logoH)
       );
       ctx.restore();
     }
@@ -725,11 +812,11 @@ export class WaterGeyserOverlay {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // Ondas concéntricas de salpicadura
+    // Ondas suaves de salpicadura (evita aros duros en los bordes inferiores)
     for (const rp of this.ripples) {
       ctx.strokeStyle = rp.color;
-      ctx.globalAlpha = Math.max(0, rp.alpha);
-      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = Math.max(0, rp.alpha * 0.65);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
       ctx.stroke();
@@ -755,12 +842,13 @@ export class WaterGeyserOverlay {
       ctx.fill();
     }
 
-    // Partículas principales (agua del géiser -> Logo HAMAR -> "Gabon Zoriontsuak!!")
+    // Partículas principales (agua del géiser -> contorno fino Logo HAMAR -> "Gabon Zoriontsuak!!")
     if (this.particles.length > 0) {
+      const isLogoMode = this.mode === 'crest';
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
         const sparkle = 0.58 + 0.42 * Math.sin(this.totalTime * 6.2 + pt.phase);
-        ctx.globalAlpha = pt.alpha * sparkle;
+        ctx.globalAlpha = pt.alpha * sparkle * (isLogoMode ? 0.58 : 1);
         ctx.fillStyle = pt.color;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);

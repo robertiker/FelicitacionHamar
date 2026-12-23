@@ -14,66 +14,88 @@ export class SoundEngine {
     this._carolActive = false;
     this._carolVol = 0.055;
 
-    // Música de fondo subida por el usuario (con soporte de bucle + desbloqueo automático en primer gesto)
-    this.bgMusic = new Audio('./assets/musica.mp3?v=7');
-    this.bgMusic.loop = true;
-    this.bgMusic.preload = 'auto';
-    this.bgMusic.volume = 0.62;
-    this._bgTargetVol = 0.62;
+    // Música de fondo reproducida directamente con Web Audio API (mismo canal que los efectos)
+    this.bgBuffer = null;
+    this.bgSource = null;
+    this.bgGain = null;
+    this._bgLoading = false;
     this._bgWanted = false;
-    this._volTimer = null;
-    this.bgMusic.addEventListener('error', (e) => {
-      console.error('Error cargando musica.mp3:', e, this.bgMusic.error);
-    });
+    this._bgTargetVol = 0.62;
+  }
+
+  async _loadBgMusicBuffer() {
+    if (this.bgBuffer || this._bgLoading || !this.ctx) return;
+    this._bgLoading = true;
+    try {
+      const resp = await fetch('./assets/musica.mp3?v=8');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const arr = await resp.arrayBuffer();
+      this.bgBuffer = await this.ctx.decodeAudioData(arr);
+      if (this._bgWanted && !this.bgSource) {
+        this._startBgBufferNode(this._bgTargetVol);
+      }
+    } catch (err) {
+      console.error('Error decodificando musica.mp3 en Web Audio:', err);
+    } finally {
+      this._bgLoading = false;
+    }
+  }
+
+  _startBgBufferNode(volume = 0.62) {
+    if (!this.ctx || !this.master || !this.bgBuffer) return;
+    if (this.bgSource) {
+      this._fadeBgMusic(volume, 0.35);
+      return;
+    }
+    if (!this.bgGain) {
+      this.bgGain = this.ctx.createGain();
+      this.bgGain.gain.value = volume;
+      this.bgGain.connect(this.master);
+    } else {
+      this.bgGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.bgGain.gain.setValueAtTime(volume, this.ctx.currentTime);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.bgBuffer;
+    src.loop = true;
+    src.connect(this.bgGain);
+    src.onended = () => {
+      if (this.bgSource === src) this.bgSource = null;
+    };
+    src.start(0);
+    this.bgSource = src;
   }
 
   _fadeBgMusic(target, fadeSec = 0.45) {
-    this._bgTargetVol = Math.max(0, Math.min(1, target));
-    if (!this.bgMusic) return;
-    if (this._volTimer) clearInterval(this._volTimer);
-    const start = this.bgMusic.volume;
-    const steps = Math.max(1, Math.round((fadeSec * 1000) / 30));
-    let n = 0;
-    this._volTimer = setInterval(() => {
-      n++;
-      const t = Math.min(1, n / steps);
-      try {
-        this.bgMusic.volume = Math.max(0, Math.min(1, start + (this._bgTargetVol - start) * t));
-      } catch {}
-      if (t >= 1) {
-        clearInterval(this._volTimer);
-        this._volTimer = null;
-      }
-    }, 30);
+    this._bgTargetVol = Math.max(0, Math.min(1.2, target));
+    if (!this.ctx || !this.bgGain) return;
+    const now = this.ctx.currentTime;
+    try {
+      this.bgGain.gain.cancelScheduledValues(now);
+      this.bgGain.gain.setTargetAtTime(this._bgTargetVol, now, Math.max(0.05, fadeSec * 0.35));
+    } catch {}
   }
 
   startBgMusic(volume = 0.62) {
     this._bgWanted = true;
     this._bgTargetVol = volume;
-    if (!this.bgMusic) return;
-    if (this.muted) {
-      this.bgMusic.muted = true;
-      return;
-    }
-    this.bgMusic.muted = false;
-    if (this.bgMusic.paused) {
-      try {
-        this.bgMusic.volume = volume;
-      } catch {}
-      const p = this.bgMusic.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch((err) => {
-          console.warn('Reproducción de música pendiente de interacción:', err?.message || err);
-        });
-      }
+    this.unlock();
+    if (!this.ctx) return;
+    if (this.bgBuffer) {
+      this._startBgBufferNode(volume);
     } else {
-      this._fadeBgMusic(volume, 0.45);
+      this._loadBgMusicBuffer();
     }
   }
 
   ensureBgMusicPlaying() {
-    if (this._bgWanted && !this.muted && this.bgMusic && this.bgMusic.paused) {
-      this.bgMusic.play().catch(() => {});
+    if (this._bgWanted && !this.muted) {
+      this.unlock();
+      if (this.bgBuffer && !this.bgSource) {
+        this._startBgBufferNode(this._bgTargetVol);
+      } else if (!this.bgBuffer) {
+        this._loadBgMusicBuffer();
+      }
     }
   }
 
@@ -90,9 +112,8 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    // Si se desbloquea el audio en cualquier gesto del usuario y la música debe sonar, la arrancamos
-    if (this._bgWanted && !this.muted && this.bgMusic && this.bgMusic.paused) {
-      this.bgMusic.play().catch(() => {});
+    if (this._bgWanted && !this.muted && this.bgBuffer && !this.bgSource) {
+      this._startBgBufferNode(this._bgTargetVol);
     }
   }
 
@@ -101,11 +122,8 @@ export class SoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
-    if (this.bgMusic) {
-      this.bgMusic.muted = this.muted;
-      if (!this.muted && this.bgMusic.paused) {
-        this.bgMusic.play().catch(() => {});
-      }
+    if (!this.muted && this._bgWanted && this.bgBuffer && !this.bgSource) {
+      this._startBgBufferNode(this._bgTargetVol);
     }
     if (this.muted) {
       this.stopAmbientCarol();
@@ -170,13 +188,11 @@ export class SoundEngine {
   }
 
   startDanceMusic() {
-    this.startBgMusic(0.78);
+    this.startBgMusic(0.85);
   }
 
   stopDanceMusic() {
-    if (this.bgMusic && !this.bgMusic.paused) {
-      this._fadeBgMusic(0.55, 0.35);
-    }
+    this._fadeBgMusic(0.62, 0.35);
   }
 
   stopAmbientCarol() {

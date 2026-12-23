@@ -10,9 +10,9 @@
 
 import * as THREE from 'three';
 import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=5';
-import { SoundEngine } from './audio.js?v=5';
+import { SoundEngine } from './audio.js?v=6';
 import { CharacterController } from './character.js?v=5';
-import { WaterGeyserOverlay } from './waterGeyser.js?v=5';
+import { WaterGeyserOverlay } from './waterGeyser.js?v=6';
 
 const PHASE = {
   TITLE: 'TITLE',
@@ -903,7 +903,7 @@ class HamarGreetingApp {
     }
     this.sound.unlock();
     this.sound.playClick(true);
-    this.sound.startAmbientCarol(0.055);
+    this.sound.startBgMusic(0.55);
 
     const rootEl = document.documentElement;
     if (rootEl.requestFullscreen) rootEl.requestFullscreen().catch(() => {});

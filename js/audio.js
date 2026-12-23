@@ -13,6 +13,48 @@ export class SoundEngine {
     this._carolStep = 0;
     this._carolActive = false;
     this._carolVol = 0.055;
+
+    // Música de fondo subida por el usuario
+    this.bgMusic = new Audio('./assets/musica.mp3?v=6');
+    this.bgMusic.loop = true;
+    this.bgMusic.preload = 'auto';
+    this.bgMusic.volume = 0.55;
+    this._bgTargetVol = 0.55;
+    this._volTimer = null;
+  }
+
+  _fadeBgMusic(target, fadeSec = 0.45) {
+    this._bgTargetVol = Math.max(0, Math.min(1, target));
+    if (!this.bgMusic) return;
+    if (this._volTimer) clearInterval(this._volTimer);
+    const start = this.bgMusic.volume;
+    const steps = Math.max(1, Math.round((fadeSec * 1000) / 30));
+    let n = 0;
+    this._volTimer = setInterval(() => {
+      n++;
+      const t = Math.min(1, n / steps);
+      try {
+        this.bgMusic.volume = Math.max(0, Math.min(1, start + (this._bgTargetVol - start) * t));
+      } catch {}
+      if (t >= 1) {
+        clearInterval(this._volTimer);
+        this._volTimer = null;
+      }
+    }, 30);
+  }
+
+  startBgMusic(volume = 0.55) {
+    this._bgTargetVol = volume;
+    if (!this.bgMusic) return;
+    if (this.muted) {
+      this.bgMusic.muted = true;
+      return;
+    }
+    this.bgMusic.muted = false;
+    this._fadeBgMusic(volume, 0.45);
+    if (this.bgMusic.paused) {
+      this.bgMusic.play().catch(() => {});
+    }
   }
 
   unlock() {
@@ -35,10 +77,14 @@ export class SoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
+    if (this.bgMusic) {
+      this.bgMusic.muted = this.muted;
+      if (!this.muted && this.bgMusic.paused) {
+        this.bgMusic.play().catch(() => {});
+      }
+    }
     if (this.muted) {
       this.stopAmbientCarol();
-    } else if (this._carolActive) {
-      this._startCarolLoop();
     }
     return this.muted;
   }
@@ -88,50 +134,25 @@ export class SoundEngine {
     osc2.stop(startTime + dur + 0.05);
   }
 
-  // Melodía navideña cristalina suave (estilo celesta / gotas de hielo)
-  startAmbientCarol(volume = 0.055) {
-    this._carolActive = true;
-    this._carolVol = volume;
+  // Arranca la música navideña de fondo proporcionada por el usuario
+  startAmbientCarol(volume = 0.55) {
     this.unlock();
-    if (this.muted) return;
-    this._startCarolLoop();
+    this.startBgMusic(volume > 0.2 ? volume : 0.55);
   }
 
   setCarolVolume(volume) {
-    this._carolVol = Math.max(0.02, Math.min(0.14, volume));
-  }
-
-  _startCarolLoop() {
-    if (this._carolTimer) return;
-    // Inspirado en aire navideño vasco/invernal en Sol mayor (G4-A4-B4-D5-E5-G5)
-    const melody = [
-      392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 523.25, 392.0,
-      440.0, 523.25, 659.25, 783.99, 659.25, 587.33, 493.88, 0,
-      783.99, 739.99, 659.25, 587.33, 493.88, 523.25, 587.33, 440.0,
-      587.33, 659.25, 783.99, 987.77, 783.99, 659.25, 587.33, 0,
-    ];
-    const bass = [196.0, 196.0, 246.94, 246.94, 261.63, 261.63, 196.0, 220.0];
-    this._carolTimer = setInterval(() => {
-      if (!this._ready()) return;
-      const now = this.ctx.currentTime;
-      const note = melody[this._carolStep % melody.length];
-      if (note > 0) {
-        this._playBell(note, now, 1.35, this._carolVol, 'sine');
-      }
-      if (this._carolStep % 4 === 0) {
-        const b = bass[Math.floor(this._carolStep / 4) % bass.length];
-        this._playBell(b, now, 2.2, this._carolVol * 0.55, 'triangle');
-      }
-      this._carolStep++;
-    }, 520);
+    const mapped = volume > 0.2 ? volume : (volume >= 0.08 ? 0.76 : 0.55);
+    this._fadeBgMusic(mapped, 0.4);
   }
 
   startDanceMusic() {
-    this.startAmbientCarol(0.095);
+    this.startBgMusic(0.78);
   }
 
   stopDanceMusic() {
-    this.setCarolVolume(0.055);
+    if (this.bgMusic && !this.bgMusic.paused) {
+      this._fadeBgMusic(0.55, 0.35);
+    }
   }
 
   stopAmbientCarol() {
@@ -257,6 +278,7 @@ export class SoundEngine {
 
   // Presión acumulándose dentro de la tubería antes de salir el géiser
   playPressureBuild(duration = 3.0) {
+    this._fadeBgMusic(0.38, 0.3);
     this.unlock();
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
@@ -305,7 +327,7 @@ export class SoundEngine {
   // ¡Erupción del géiser de agua!
   playGeyserErupt(duration = 2.8) {
     this.unlock();
-    this.setCarolVolume(0.085);
+    this._fadeBgMusic(0.76, 0.35);
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
 

@@ -400,7 +400,7 @@ export class WaterGeyserOverlay {
     this.flashAlpha = 0.72;
     const cx = this.width * 0.5;
     const cy = this.height * 0.42;
-    const logoWidth = Math.min(this.width * 0.44, this.height * 0.72, 420);
+    const logoWidth = Math.min(this.width * 0.68, this.height * 0.98, 680);
 
     if (this.sound) this.sound.playHamarReveal();
 
@@ -771,9 +771,9 @@ export class WaterGeyserOverlay {
       ctx.restore();
     }
 
-    // Logo HAMAR CLIMATIZACIÓN nítido con halo acuático limpio
+    // Logo HAMAR CLIMATIZACIÓN grande y nítido con halo acuático limpio
     if (this.logoCleanCanvas && this.logoGlowAlpha > 0.01) {
-      const logoW = Math.min(this.width * 0.44, this.height * 0.72, 420);
+      const logoW = Math.min(this.width * 0.68, this.height * 0.98, 680);
       const logoH = logoW * (this.logoCleanCanvas.height / this.logoCleanCanvas.width);
       ctx.save();
       ctx.imageSmoothingEnabled = true;

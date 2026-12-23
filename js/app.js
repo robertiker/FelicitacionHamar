@@ -9,10 +9,10 @@
 //    donde se forma el logo de Hamar y luego "Gabon Zoriontsuak!!" con formas de agua.
 
 import * as THREE from 'three';
-import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=5';
-import { SoundEngine } from './audio.js?v=9';
-import { CharacterController } from './character.js?v=5';
-import { WaterGeyserOverlay } from './waterGeyser.js?v=6';
+import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=10';
+import { SoundEngine } from './audio.js?v=10';
+import { CharacterController } from './character.js?v=10';
+import { WaterGeyserOverlay } from './waterGeyser.js?v=10';
 
 const PHASE = {
   TITLE: 'TITLE',
@@ -361,9 +361,9 @@ class HamarGreetingApp {
     sideBase.position.set(0.82, 0.31, 0);
     this.pipeRig.add(sideBase);
 
-    // Toma frontal de latón vacía (donde se coloca la llave de agua!)
+    // Toma frontal de latón vacía (más baja, cómoda para colocar la llave de agua)
     this.valveMount = new THREE.Group();
-    this.valveMount.position.set(-0.24, 0.98, 0.16);
+    this.valveMount.position.set(-0.24, 0.56, 0.16);
     this.valveMount.rotation.set(0.1, -0.58, 0);
     this.pipeRig.add(this.valveMount);
 
@@ -904,7 +904,7 @@ class HamarGreetingApp {
       this.geyserFX.setRecipient(this.recipient);
     }
     this.sound.unlock();
-    this.sound.startBgMusic(0.62);
+    this.sound.restartAnthem(0.56);
     this.sound.playClick(true);
 
     const rootEl = document.documentElement;
@@ -940,7 +940,8 @@ class HamarGreetingApp {
     this.isDancing = false;
     this.sound.stopDanceMusic();
     this.character.facePoint(CONFIG.valveStart.x, CONFIG.valveStart.z, 1);
-    this.character.setState('kneel');
+    // Usa la animación de trabajo (trabajo2.fbx) en lugar de kneeling_idle.fbx
+    this.character.setWork(1);
     this._showToast('Cogiendo llave de agua...', 1300);
     this._syncButtonsUI();
   }

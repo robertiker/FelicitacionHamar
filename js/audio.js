@@ -14,235 +14,73 @@ export class SoundEngine {
     this._carolActive = false;
     this._carolVol = 0.055;
 
-    // Motor de villancicos procedurales en Web Audio API (mismo canal garantizado que los efectos)
-    this.bgGain = null;
+    // Música de fondo real (MP3) igual que himno.mp3 en San Mamés
+    this.anthem = document.getElementById('bgMusicEl') || new Audio('./assets/musica_navidad.mp3');
+    this.anthem.loop = true;
+    this.anthem.preload = 'auto';
+    this.anthem.volume = 0.56;
+    this.anthemTargetVol = 0.56;
+    this._volTimer = null;
     this._bgWanted = false;
-    this._bgTargetVol = 0.65;
-    this._bgTimer = null;
-    this._bgBeat = 0;
-    this._bgDancing = false;
-    this._carolSeq = this._buildChristmasMedley();
   }
 
-  // Arreglo musical completo de villancicos ("Jingle Bells" + "We Wish You a Merry Christmas")
-  _buildChristmasMedley() {
-    // Notas en Hz (G mayor: alegre, brillante y navideño)
-    const N = {
-      _: 0,
-      G2: 98.00, A2: 110.00, B2: 123.47, C3: 130.81, D3: 146.83, E3: 164.81, Fs3: 185.00, G3: 196.00,
-      A3: 220.00, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.00,
-      A4: 440.00, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, Fs5: 739.99, G5: 783.99, A5: 880.00,
-    };
-    const Gmaj = [N.G3, N.B3, N.D4];
-    const Cmaj = [N.C3, N.E3, N.G3];
-    const D7   = [N.D3, N.Fs3, N.C4];
-    const Em   = [N.E3, N.G3, N.B3];
-    const Am   = [N.A3, N.C4, N.E4];
-    const B7   = [N.B2, N.Fs3, N.A3];
-
-    // Cada paso = 1 corchea (0.24s aprox., tempo alegre de 125 BPM)
-    // { m: melodía, b: bajo, c: acorde, s: cascabel (true/false) }
-    const step = (m, b = 0, c = null, s = false) => ({ m, b, c, s });
-
-    const seq = [
-      // --- Jingle Bells (estribillo en Sol mayor) ---
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N._, 0, null, true), step(N._),
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N._, 0, null, true), step(N._),
-
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.D5, 0, null, true), step(N._),
-      step(N.G4, N.G2, null, true), step(N._), step(N.A4, 0, null, true), step(N._),
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N._, 0, null, true), step(N._),
-      step(N._,  N.D3, null, true), step(N._), step(N._, 0, null, true), step(N._),
-
-      step(N.C5, N.C3, Cmaj, true), step(N._), step(N.C5, 0, null, true), step(N._),
-      step(N.C5, N.C3, null, true), step(N._), step(N.C5, 0, null, true), step(N._),
-      step(N.C5, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N.B4, 0, null, true), step(N.B4),
-
-      step(N.B4, N.A2, Am, true),   step(N._), step(N.A4, 0, null, true), step(N._),
-      step(N.A4, N.D3, D7, true),   step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.A4, N.D3, D7, true),   step(N._), step(N._, 0, null, true), step(N._),
-      step(N.D5, N.D3, D7, true),   step(N._), step(N._, 0, null, true), step(N._),
-
-      // Segunda vuelta Jingle Bells (final feliz)
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N._, 0, null, true), step(N._),
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N._, 0, null, true), step(N._),
-
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N.D5, 0, null, true), step(N._),
-      step(N.G4, N.G2, null, true), step(N._), step(N.A4, 0, null, true), step(N._),
-      step(N.B4, N.G2, Gmaj, true), step(N._), step(N._, 0, null, true), step(N._),
-      step(N._,  N.G2, null, true), step(N._), step(N._, 0, null, true), step(N._),
-
-      step(N.C5, N.C3, Cmaj, true), step(N._), step(N.C5, 0, null, true), step(N._),
-      step(N.C5, N.C3, null, true), step(N._), step(N.C5, 0, null, true), step(N._),
-      step(N.C5, N.G2, Gmaj, true), step(N._), step(N.B4, 0, null, true), step(N._),
-      step(N.B4, N.G2, null, true), step(N._), step(N.B4, 0, null, true), step(N.B4),
-
-      step(N.D5, N.D3, D7, true),   step(N._), step(N.D5, 0, null, true), step(N._),
-      step(N.C5, N.D3, D7, true),   step(N._), step(N.A4, 0, null, true), step(N._),
-      step(N.G4, N.G2, Gmaj, true), step(N._), step(N._, 0, null, true), step(N._),
-      step(N._,  N.G2, Gmaj, true), step(N._), step(N.D4, 0, null, true), step(N._),
-
-      // --- We Wish You a Merry Christmas ---
-      step(N.G4, N.G2, Gmaj, true), step(N._),
-      step(N.G4, 0, null, true),    step(N.A4),
-      step(N.G4, 0, null, true),    step(N.Fs4),
-      step(N.E4, N.C3, Cmaj, true), step(N._),
-      step(N.E4, 0, null, true),    step(N._),
-      step(N.E4, N.A2, Am, true),   step(N._),
-      step(N.A4, 0, null, true),    step(N._),
-      step(N.A4, 0, null, true),    step(N.B4),
-      step(N.A4, 0, null, true),    step(N.G4),
-      step(N.Fs4, N.D3, D7, true),  step(N._),
-      step(N.D4, 0, null, true),    step(N._),
-      step(N.D4, N.B2, B7, true),   step(N._),
-
-      step(N.B4, N.E3, Em, true),   step(N._),
-      step(N.B4, 0, null, true),    step(N.C5),
-      step(N.B4, 0, null, true),    step(N.A4),
-      step(N.G4, N.A2, Am, true),   step(N._),
-      step(N.E4, 0, null, true),    step(N._),
-      step(N.D4, N.C3, Cmaj, true), step(N.D4),
-      step(N.E4, N.A2, Am, true),   step(N._),
-      step(N.A4, N.D3, D7, true),   step(N._),
-      step(N.Fs4, 0, null, true),   step(N._),
-      step(N.G4, N.G2, Gmaj, true), step(N._),
-      step(N._, 0, null, true),     step(N._),
-      step(N._, N.G2, Gmaj, true),  step(N._),
-    ];
-    return seq;
-  }
-
-  _ensureBgGain() {
-    if (!this.ctx || !this.master) return null;
-    if (!this.bgGain) {
-      this.bgGain = this.ctx.createGain();
-      this.bgGain.gain.value = this._bgTargetVol;
-      this.bgGain.connect(this.master);
-    }
-    return this.bgGain;
-  }
-
-  _playMusicBell(freq, startTime, dur = 0.52, vol = 0.14) {
-    const out = this._ensureBgGain();
-    if (!out || !this.ctx || !freq) return;
-    const osc = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc2.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, startTime);
-    osc2.frequency.setValueAtTime(freq * 2, startTime);
-    const g2 = this.ctx.createGain();
-    g2.gain.value = 0.25;
-    g.gain.setValueAtTime(0.0001, startTime);
-    g.gain.linearRampToValueAtTime(vol, startTime + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-    osc.connect(g);
-    osc2.connect(g2).connect(g);
-    g.connect(out);
-    osc.start(startTime);
-    osc2.start(startTime);
-    osc.stop(startTime + dur + 0.04);
-    osc2.stop(startTime + dur + 0.04);
-  }
-
-  _playWarmChord(freqs, startTime, dur = 0.95, vol = 0.055) {
-    const out = this._ensureBgGain();
-    if (!out || !this.ctx || !freqs?.length) return;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 980;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, startTime);
-    g.gain.linearRampToValueAtTime(vol, startTime + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-    lp.connect(g).connect(out);
-    freqs.forEach((f) => {
-      const o = this.ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(f, startTime);
-      o.connect(lp);
-      o.start(startTime);
-      o.stop(startTime + dur + 0.05);
-    });
-  }
-
-  _playBassNote(freq, startTime, dur = 0.42, vol = 0.13) {
-    const out = this._ensureBgGain();
-    if (!out || !this.ctx || !freq) return;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(freq, startTime);
-    g.gain.setValueAtTime(0.0001, startTime);
-    g.gain.linearRampToValueAtTime(vol, startTime + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-    o.connect(g).connect(out);
-    o.start(startTime);
-    o.stop(startTime + dur + 0.04);
-  }
-
-  _playSleighBell(startTime, vol = 0.045) {
-    const out = this._ensureBgGain();
-    if (!out || !this.ctx || !this.noiseBuffer) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 6400;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, startTime);
-    g.gain.linearRampToValueAtTime(vol, startTime + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.09);
-    src.connect(hp).connect(g).connect(out);
-    src.start(startTime, Math.random() * 0.8, 0.1);
-  }
-
-  _startCarolScheduler() {
-    if (this._bgTimer) return;
-    const stepMs = 235;
-    this._bgTimer = setInterval(() => {
-      if (!this._ready() || !this._bgWanted) return;
-      const now = this.ctx.currentTime + 0.02;
-      const item = this._carolSeq[this._bgBeat % this._carolSeq.length];
-      if (item.m) this._playMusicBell(item.m, now, 0.56, this._bgDancing ? 0.17 : 0.13);
-      if (item.b) this._playBassNote(item.b, now, 0.44, this._bgDancing ? 0.15 : 0.11);
-      if (item.c) this._playWarmChord(item.c, now, 0.96, this._bgDancing ? 0.068 : 0.048);
-      if (item.s) this._playSleighBell(now, this._bgDancing ? 0.06 : 0.032);
-      this._bgBeat++;
-    }, stepMs);
-  }
-
-  _fadeBgMusic(target, fadeSec = 0.4) {
-    this._bgTargetVol = Math.max(0, Math.min(1.2, target));
-    if (!this.ctx || !this.bgGain) return;
-    const now = this.ctx.currentTime;
-    try {
-      this.bgGain.gain.cancelScheduledValues(now);
-      this.bgGain.gain.setTargetAtTime(this._bgTargetVol, now, Math.max(0.05, fadeSec * 0.35));
-    } catch {}
-  }
-
-  startBgMusic(volume = 0.68) {
+  startAnthem(volume = 0.56) {
     this._bgWanted = true;
-    this._bgTargetVol = volume;
-    this.unlock();
-    this._ensureBgGain();
-    this._fadeBgMusic(volume, 0.3);
-    this._startCarolScheduler();
+    this.anthemTargetVol = volume;
+    if (!this.anthem) return;
+    if (this.muted) {
+      this.anthem.muted = true;
+      return;
+    }
+    this.anthem.muted = false;
+    this.setAnthemVolume(volume, 0.35);
+    if (this.anthem.paused) {
+      this.anthem.play().catch((err) => {
+        console.warn('Reproducción MP3 pendiente:', err?.message || err);
+      });
+    }
+  }
+
+  restartAnthem(volume = 0.56) {
+    if (!this.anthem) return;
+    try {
+      this.anthem.currentTime = 0;
+    } catch {}
+    this.startAnthem(volume);
+  }
+
+  setAnthemVolume(target, fadeSec = 0.4) {
+    this.anthemTargetVol = Math.max(0, Math.min(1, target));
+    if (!this.anthem) return;
+    if (this._volTimer) clearInterval(this._volTimer);
+    const start = this.anthem.volume;
+    const steps = Math.max(1, Math.round((fadeSec * 1000) / 30));
+    let n = 0;
+    this._volTimer = setInterval(() => {
+      n++;
+      const t = Math.min(1, n / steps);
+      try {
+        this.anthem.volume = Math.max(0, Math.min(1, start + (this.anthemTargetVol - start) * t));
+      } catch {}
+      if (t >= 1) {
+        clearInterval(this._volTimer);
+        this._volTimer = null;
+      }
+    }, 30);
+  }
+
+  startBgMusic(volume = 0.56) {
+    this.startAnthem(volume);
   }
 
   ensureBgMusicPlaying() {
-    if (this._bgWanted && !this.muted) {
-      this.unlock();
-      this._ensureBgGain();
-      this._startCarolScheduler();
+    if (this._bgWanted && !this.muted && this.anthem && this.anthem.paused) {
+      this.anthem.play().catch(() => {});
     }
+  }
+
+  _fadeBgMusic(target, fadeSec = 0.4) {
+    this.setAnthemVolume(target, fadeSec);
   }
 
   unlock() {
@@ -258,9 +96,8 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (this._bgWanted && !this.muted) {
-      this._ensureBgGain();
-      this._startCarolScheduler();
+    if (this._bgWanted && !this.muted && this.anthem && this.anthem.paused) {
+      this.anthem.play().catch(() => {});
     }
   }
 
@@ -269,9 +106,11 @@ export class SoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
-    if (!this.muted && this._bgWanted) {
-      this._ensureBgGain();
-      this._startCarolScheduler();
+    if (this.anthem) {
+      this.anthem.muted = this.muted;
+      if (!this.muted && this._bgWanted && this.anthem.paused) {
+        this.anthem.play().catch(() => {});
+      }
     }
     return this.muted;
   }
@@ -333,13 +172,13 @@ export class SoundEngine {
   }
 
   startDanceMusic() {
-    this._bgDancing = true;
-    this.startBgMusic(0.88);
+    this.startAnthem(0.72);
   }
 
   stopDanceMusic() {
-    this._bgDancing = false;
-    this._fadeBgMusic(0.68, 0.35);
+    if (this.anthem && !this.anthem.paused) {
+      this.setAnthemVolume(0.56, 0.35);
+    }
   }
 
   stopAmbientCarol() {

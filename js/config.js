@@ -37,7 +37,7 @@ export const CONFIG = {
       model: './assets/models/walking.fbx',
       idle: './assets/models/neutral_idle.fbx',
       walk: './assets/models/walking.fbx',
-      kneel: './assets/models/kneeling_idle.fbx',
+      kneel: '',
       works: [
         './assets/models/trabajo1.fbx',
         './assets/models/trabajo2.fbx',

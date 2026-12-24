@@ -18,39 +18,142 @@ export class SoundEngine {
     this.anthem = document.getElementById('bgMusicEl') || new Audio('./assets/musica_navidad.mp3');
     this.anthem.loop = true;
     this.anthem.preload = 'auto';
-    this.anthem.volume = 0.56;
-    this.anthemTargetVol = 0.56;
+    this.anthem.volume = 0.62;
+    this.anthemTargetVol = 0.62;
     this._volTimer = null;
     this._bgWanted = false;
+    this._diagSent = false;
+
+    // Respaldo Web Audio API por si el navegador bloquea o silencia <audio>
+    this.bgBuffer = null;
+    this.bgSource = null;
+    this.bgGain = null;
+    this._bgLoading = false;
+    this._usingWebAudioBg = false;
+
+    this.anthem.addEventListener('error', () => {
+      this._reportDiag('audio_error', { code: this.anthem.error?.code, msg: this.anthem.error?.message });
+      this._startWebAudioFallback();
+    });
   }
 
-  startAnthem(volume = 0.56) {
+  _reportDiag(tag, extra = {}) {
+    try {
+      const payload = {
+        tag,
+        href: location.href,
+        muted: this.muted,
+        ctxState: this.ctx?.state || 'none',
+        usingWebAudioBg: this._usingWebAudioBg,
+        el: this.anthem ? {
+          src: this.anthem.currentSrc || this.anthem.src,
+          paused: this.anthem.paused,
+          muted: this.anthem.muted,
+          vol: this.anthem.volume,
+          rs: this.anthem.readyState,
+          ns: this.anthem.networkState,
+          ct: Number((this.anthem.currentTime || 0).toFixed(3)),
+          dur: Number((this.anthem.duration || 0).toFixed(2)),
+          err: this.anthem.error?.code || 0,
+        } : null,
+        ...extra,
+      };
+      fetch('/diag', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
+    } catch {}
+  }
+
+  async _startWebAudioFallback() {
+    if (this._bgLoading || !this._bgWanted) return;
+    this.unlock();
+    if (!this.ctx || !this.master) return;
+    if (this.bgSource) return;
+    this._bgLoading = true;
+    try {
+      if (!this.bgBuffer) {
+        const resp = await fetch('./assets/musica_navidad.mp3?v=11');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const buf = await resp.arrayBuffer();
+        this.bgBuffer = await this.ctx.decodeAudioData(buf);
+      }
+      if (!this.bgGain) {
+        this.bgGain = this.ctx.createGain();
+        this.bgGain.gain.value = this.anthemTargetVol;
+        this.bgGain.connect(this.master);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgBuffer;
+      src.loop = true;
+      src.connect(this.bgGain);
+      src.onended = () => { if (this.bgSource === src) this.bgSource = null; };
+      src.start(0);
+      this.bgSource = src;
+      this._usingWebAudioBg = true;
+      try { this.anthem.pause(); } catch {}
+      this._reportDiag('webaudio_fallback_started', { dur: Number(this.bgBuffer.duration.toFixed(2)) });
+    } catch (err) {
+      this._reportDiag('webaudio_fallback_err', { msg: err?.message || String(err) });
+    } finally {
+      this._bgLoading = false;
+    }
+  }
+
+  startAnthem(volume = 0.62) {
     this._bgWanted = true;
     this.anthemTargetVol = volume;
-    if (!this.anthem) return;
+    if (this._usingWebAudioBg) {
+      this.setAnthemVolume(volume, 0.35);
+      return;
+    }
+    if (!this.anthem) {
+      this._startWebAudioFallback();
+      return;
+    }
     if (this.muted) {
       this.anthem.muted = true;
       return;
     }
     this.anthem.muted = false;
-    this.setAnthemVolume(volume, 0.35);
+    this.anthem.volume = volume;
     if (this.anthem.paused) {
-      this.anthem.play().catch((err) => {
-        console.warn('Reproducción MP3 pendiente:', err?.message || err);
-      });
+      const p = this.anthem.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this._reportDiag('audio_play_ok');
+          // Comprueba a los 1.2s si realmente avanza; si no, conmuta a Web Audio API
+          setTimeout(() => {
+            if (this._bgWanted && !this.muted && !this._usingWebAudioBg && (this.anthem.paused || this.anthem.currentTime < 0.05)) {
+              this._reportDiag('audio_stalled_switching');
+              this._startWebAudioFallback();
+            }
+          }, 1200);
+        }).catch((err) => {
+          this._reportDiag('audio_play_rejected', { msg: err?.message || String(err) });
+          this._startWebAudioFallback();
+        });
+      }
+    } else {
+      this.setAnthemVolume(volume, 0.35);
     }
   }
 
-  restartAnthem(volume = 0.56) {
-    if (!this.anthem) return;
-    try {
-      this.anthem.currentTime = 0;
-    } catch {}
+  restartAnthem(volume = 0.62) {
+    if (this._usingWebAudioBg && this.bgSource) {
+      this.setAnthemVolume(volume, 0.3);
+      return;
+    }
+    if (this.anthem) {
+      try { this.anthem.currentTime = 0; } catch {}
+    }
     this.startAnthem(volume);
   }
 
   setAnthemVolume(target, fadeSec = 0.4) {
     this.anthemTargetVol = Math.max(0, Math.min(1, target));
+    if (this._usingWebAudioBg && this.ctx && this.bgGain) {
+      this.bgGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.bgGain.gain.setTargetAtTime(this.anthemTargetVol, this.ctx.currentTime, Math.max(0.05, fadeSec * 0.35));
+      return;
+    }
     if (!this.anthem) return;
     if (this._volTimer) clearInterval(this._volTimer);
     const start = this.anthem.volume;

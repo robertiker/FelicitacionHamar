@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=10';
-import { SoundEngine } from './audio.js?v=10';
+import { SoundEngine } from './audio.js?v=11';
 import { CharacterController } from './character.js?v=10';
 import { WaterGeyserOverlay } from './waterGeyser.js?v=10';
 

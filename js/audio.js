@@ -15,16 +15,15 @@ export class SoundEngine {
     this._carolVol = 0.055;
 
     // Música de fondo real (MP3) igual que himno.mp3 en San Mamés
-    this.anthem = document.getElementById('bgMusicEl') || new Audio('./assets/musica_navidad.mp3');
+    this.anthem = new Audio('./assets/musica_navidad.mp3');
     this.anthem.loop = true;
     this.anthem.preload = 'auto';
     this.anthem.volume = 0.62;
     this.anthemTargetVol = 0.62;
     this._volTimer = null;
     this._bgWanted = false;
-    this._diagSent = false;
 
-    // Respaldo Web Audio API por si el navegador bloquea o silencia <audio>
+    // Respaldo Web Audio API por si algún navegador bloquea o silencia HTMLAudioElement
     this.bgBuffer = null;
     this.bgSource = null;
     this.bgGain = null;
@@ -32,34 +31,8 @@ export class SoundEngine {
     this._usingWebAudioBg = false;
 
     this.anthem.addEventListener('error', () => {
-      this._reportDiag('audio_error', { code: this.anthem.error?.code, msg: this.anthem.error?.message });
       this._startWebAudioFallback();
     });
-  }
-
-  _reportDiag(tag, extra = {}) {
-    try {
-      const payload = {
-        tag,
-        href: location.href,
-        muted: this.muted,
-        ctxState: this.ctx?.state || 'none',
-        usingWebAudioBg: this._usingWebAudioBg,
-        el: this.anthem ? {
-          src: this.anthem.currentSrc || this.anthem.src,
-          paused: this.anthem.paused,
-          muted: this.anthem.muted,
-          vol: this.anthem.volume,
-          rs: this.anthem.readyState,
-          ns: this.anthem.networkState,
-          ct: Number((this.anthem.currentTime || 0).toFixed(3)),
-          dur: Number((this.anthem.duration || 0).toFixed(2)),
-          err: this.anthem.error?.code || 0,
-        } : null,
-        ...extra,
-      };
-      fetch('/diag', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {});
-    } catch {}
   }
 
   async _startWebAudioFallback() {
@@ -70,7 +43,7 @@ export class SoundEngine {
     this._bgLoading = true;
     try {
       if (!this.bgBuffer) {
-        const resp = await fetch('./assets/musica_navidad.mp3?v=11');
+        const resp = await fetch('./assets/musica_navidad.mp3');
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const buf = await resp.arrayBuffer();
         this.bgBuffer = await this.ctx.decodeAudioData(buf);
@@ -89,9 +62,8 @@ export class SoundEngine {
       this.bgSource = src;
       this._usingWebAudioBg = true;
       try { this.anthem.pause(); } catch {}
-      this._reportDiag('webaudio_fallback_started', { dur: Number(this.bgBuffer.duration.toFixed(2)) });
     } catch (err) {
-      this._reportDiag('webaudio_fallback_err', { msg: err?.message || String(err) });
+      console.warn('Error cargando respaldo de audio:', err);
     } finally {
       this._bgLoading = false;
     }
@@ -118,16 +90,12 @@ export class SoundEngine {
       const p = this.anthem.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
-          this._reportDiag('audio_play_ok');
-          // Comprueba a los 1.2s si realmente avanza; si no, conmuta a Web Audio API
           setTimeout(() => {
             if (this._bgWanted && !this.muted && !this._usingWebAudioBg && (this.anthem.paused || this.anthem.currentTime < 0.05)) {
-              this._reportDiag('audio_stalled_switching');
               this._startWebAudioFallback();
             }
           }, 1200);
-        }).catch((err) => {
-          this._reportDiag('audio_play_rejected', { msg: err?.message || String(err) });
+        }).catch(() => {
           this._startWebAudioFallback();
         });
       }

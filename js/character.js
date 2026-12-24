@@ -21,6 +21,9 @@ export class CharacterController {
     this.isMixamo = false;
     this.rightHandBone = null;
     this.leftHandBone = null;
+    this.hipsBone = null;
+    this.shadowMesh = null;
+    this._tmpHips = new THREE.Vector3();
 
     this.mixer = null;
     this.baseModel = null;
@@ -192,7 +195,7 @@ export class CharacterController {
       try {
         const obj = await loader.loadAsync(url);
         if (!obj?.animations?.length || !this.baseModel || !this.mixer) return;
-        const clip = this._prepareClipForModel(obj.animations[0], this.baseModel);
+        const clip = this._prepareClipForModel(obj.animations[0], this.baseModel, { keepRootMotion: true });
         clip.name = `baile${idx + 1}`;
         const key = `dance${idx + 1}`;
         this._registerClip(key, clip);
@@ -216,12 +219,22 @@ export class CharacterController {
   _cacheHandBones(model) {
     this.rightHandBone = null;
     this.leftHandBone = null;
+    this.hipsBone = null;
     model.traverse((obj) => {
       if (!obj.name) return;
       const n = obj.name.toLowerCase().replace(/[^a-z]/g, '');
       if (n.endsWith('righthand')) this.rightHandBone = obj;
       else if (n.endsWith('lefthand')) this.leftHandBone = obj;
+      else if (!this.hipsBone && (n.endsWith('hips') || n === 'root')) this.hipsBone = obj;
     });
+  }
+
+  getHipsWorldPosition(targetVec = new THREE.Vector3()) {
+    if (this.hipsBone) {
+      this.hipsBone.getWorldPosition(targetVec);
+      return targetVec;
+    }
+    return targetVec.set(this.root.position.x, 1.0, this.root.position.z);
   }
 
   getRightHandAnchor(targetVec = new THREE.Vector3()) {
@@ -243,7 +256,7 @@ export class CharacterController {
     this.actions[key] = this.mixer.clipAction(clip);
   }
 
-  _prepareClipForModel(rawClip, model) {
+  _prepareClipForModel(rawClip, model, { keepRootMotion = false } = {}) {
     const clip = rawClip.clone();
     const nodeNames = new Set();
     const normMap = new Map();
@@ -268,9 +281,9 @@ export class CharacterController {
       const cloned = track.clone();
       cloned.name = nodeName + prop;
 
-      // Bloqueo in-place en X/Z del hueso raíz Hips (preserva altura Y para agacharse y trabajar)
+      // Bloqueo in-place en X/Z para caminar/reposo/trabajo; en los bailes se mantiene el desplazamiento real por el suelo
       const lowerNode = nodeName.toLowerCase();
-      if (prop === '.position' && (lowerNode.endsWith('hips') || lowerNode === 'root')) {
+      if (!keepRootMotion && prop === '.position' && (lowerNode.endsWith('hips') || lowerNode === 'root')) {
         const vals = cloned.values;
         if (vals.length >= 3) {
           const x0 = vals[0];
@@ -378,6 +391,7 @@ export class CharacterController {
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.015;
+    this.shadowMesh = shadow;
     wrapper.add(shadow);
     wrapper.add(model);
 
@@ -538,6 +552,13 @@ export class CharacterController {
 
     if (this.isMixamo && this.mixer) {
       this.mixer.update(dt);
+      // La sombra del suelo sigue al cuerpo del fontanero cuando se desplaza bailando
+      if (this.hipsBone && this.shadowMesh) {
+        this.hipsBone.getWorldPosition(this._tmpHips);
+        this.root.worldToLocal(this._tmpHips);
+        this.shadowMesh.position.x = this._tmpHips.x;
+        this.shadowMesh.position.z = this._tmpHips.z;
+      }
       return;
     }
 

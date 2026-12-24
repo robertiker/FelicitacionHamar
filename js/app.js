@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=15';
 import { SoundEngine } from './audio.js?v=12';
-import { CharacterController } from './character.js?v=15';
+import { CharacterController } from './character.js?v=16';
 import { WaterGeyserOverlay } from './waterGeyser.js?v=10';
 
 const PHASE = {
@@ -880,11 +880,6 @@ class HamarGreetingApp {
         this.isWorking = false;
         this._syncButtonsUI();
       }
-      if (this.isDancing) {
-        this.isDancing = false;
-        this.sound.stopDanceMusic();
-        this._syncButtonsUI();
-      }
       this.joyPointerId = ev.pointerId;
       this.joystick.setPointerCapture(ev.pointerId);
       updateJoyFromEvent(ev);
@@ -908,10 +903,8 @@ class HamarGreetingApp {
       const k = ev.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
         this.keys.add(k);
-        if (this.phase === PHASE.GAMEPLAY && (this.isWorking || this.isDancing)) {
+        if (this.phase === PHASE.GAMEPLAY && this.isWorking) {
           this.isWorking = false;
-          this.isDancing = false;
-          this.sound.stopDanceMusic();
           this._syncButtonsUI();
         }
       } else if (k === 'b' && this.phase === PHASE.GAMEPLAY) {
@@ -1259,29 +1252,35 @@ class HamarGreetingApp {
       moveZ /= len;
     }
 
-    if (len > 0.08 && !this.isWorking && !this.isDancing) {
-      this.character.moveBy(moveX * CONFIG.walkSpeed * dt, moveZ * CONFIG.walkSpeed * dt, dt);
+    if (len > 0.08 && !this.isWorking) {
+      const speed = this.isDancing ? CONFIG.walkSpeed * 0.72 : CONFIG.walkSpeed;
+      this.character.moveBy(moveX * speed * dt, moveZ * speed * dt, dt);
       this._resolveObstaclesCollision();
-      this.character.setState('walk');
-      this.stepTimer += dt;
-      if (this.stepTimer > 0.36) {
-        this.stepTimer = 0;
-        this.sound.playStep();
+      if (!this.isDancing) {
+        this.character.setState('walk');
+        this.stepTimer += dt;
+        if (this.stepTimer > 0.36) {
+          this.stepTimer = 0;
+          this.sound.playStep();
+        }
       }
-    } else if (this.isDancing) {
+    }
+
+    if (this.isDancing) {
+      this._resolveObstaclesCollision();
       this.danceSparkTimer += dt;
       if (this.danceSparkTimer > 0.14) {
         this.danceSparkTimer = 0;
-        const p = this.character.root.position;
+        const p = this.character.getHipsWorldPosition();
         this._spawnDroplet3D(
-          new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.9, 1.4 + Math.random() * 0.6, p.z + (Math.random() - 0.5) * 0.6),
+          new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.9, p.y + 0.35 + Math.random() * 0.55, p.z + (Math.random() - 0.5) * 0.6),
           new THREE.Vector3((Math.random() - 0.5) * 1.5, 2.2 + Math.random() * 1.1, (Math.random() - 0.5) * 1.5),
           Math.random() < 0.5 ? 0x7ce9ff : 0xffe49c,
           0.62,
           1.05
         );
       }
-    } else if (this.isWorking) {
+    } else if (len <= 0.08 && this.isWorking) {
       this.workSparkTimer += dt;
       if (this.workSparkTimer > 0.45) {
         this.workSparkTimer = 0;
@@ -1296,7 +1295,7 @@ class HamarGreetingApp {
           );
         }
       }
-    } else {
+    } else if (len <= 0.08) {
       this.character.setState('idle');
     }
 

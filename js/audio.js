@@ -1,6 +1,7 @@
 // Motor de audio procedural con Web Audio API (sin archivos externos).
-// Reproduce viento cinematográfico, música festiva al bailar, mecha chispeando,
-// lanzamiento del cohete, explosión del escudo dorado y campanas navideñas.
+// Reproduce música navideña suave de caja de música/celesta, pasos en adoquín húmedo,
+// recogida metálica de la llave, apriete de válvula, presión de tubería,
+// gran erupción del géiser de agua y campanillas cristalinas al formarse el texto.
 
 export class SoundEngine {
   constructor() {
@@ -8,34 +9,119 @@ export class SoundEngine {
     this.master = null;
     this.muted = false;
     this.noiseBuffer = null;
-    this.danceTimer = null;
-    this.danceStep = 0;
+    this._carolTimer = null;
+    this._carolStep = 0;
+    this._carolActive = false;
+    this._carolVol = 0.055;
 
-    // Himno de fondo (audio real proporcionado por el usuario)
-    this.anthem = new Audio('./assets/himno.mp3');
+    // Música de fondo real (MP3) igual que himno.mp3 en San Mamés
+    this.anthem = new Audio('./assets/musica_navidad.mp3');
     this.anthem.loop = true;
     this.anthem.preload = 'auto';
-    this.anthem.volume = 0.52;
-    this.anthemTargetVol = 0.52;
+    this.anthem.volume = 0.62;
+    this.anthemTargetVol = 0.62;
     this._volTimer = null;
+    this._bgWanted = false;
+
+    // Respaldo Web Audio API por si algún navegador bloquea o silencia HTMLAudioElement
+    this.bgBuffer = null;
+    this.bgSource = null;
+    this.bgGain = null;
+    this._bgLoading = false;
+    this._usingWebAudioBg = false;
+
+    this.anthem.addEventListener('error', () => {
+      this._startWebAudioFallback();
+    });
   }
 
-  startAnthem(volume = 0.52) {
+  async _startWebAudioFallback() {
+    if (this._bgLoading || !this._bgWanted) return;
+    this.unlock();
+    if (!this.ctx || !this.master) return;
+    if (this.bgSource) return;
+    this._bgLoading = true;
+    try {
+      if (!this.bgBuffer) {
+        const resp = await fetch('./assets/musica_navidad.mp3');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const buf = await resp.arrayBuffer();
+        this.bgBuffer = await this.ctx.decodeAudioData(buf);
+      }
+      if (!this.bgGain) {
+        this.bgGain = this.ctx.createGain();
+        this.bgGain.gain.value = this.anthemTargetVol;
+        this.bgGain.connect(this.master);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgBuffer;
+      src.loop = true;
+      src.connect(this.bgGain);
+      src.onended = () => { if (this.bgSource === src) this.bgSource = null; };
+      src.start(0);
+      this.bgSource = src;
+      this._usingWebAudioBg = true;
+      try { this.anthem.pause(); } catch {}
+    } catch (err) {
+      console.warn('Error cargando respaldo de audio:', err);
+    } finally {
+      this._bgLoading = false;
+    }
+  }
+
+  startAnthem(volume = 0.62) {
+    this._bgWanted = true;
     this.anthemTargetVol = volume;
-    if (!this.anthem) return;
+    if (this._usingWebAudioBg) {
+      this.setAnthemVolume(volume, 0.35);
+      return;
+    }
+    if (!this.anthem) {
+      this._startWebAudioFallback();
+      return;
+    }
     if (this.muted) {
       this.anthem.muted = true;
       return;
     }
     this.anthem.muted = false;
-    this.setAnthemVolume(volume, 0.45);
+    this.anthem.volume = volume;
     if (this.anthem.paused) {
-      this.anthem.play().catch(() => {});
+      const p = this.anthem.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          setTimeout(() => {
+            if (this._bgWanted && !this.muted && !this._usingWebAudioBg && (this.anthem.paused || this.anthem.currentTime < 0.05)) {
+              this._startWebAudioFallback();
+            }
+          }, 1200);
+        }).catch(() => {
+          this._startWebAudioFallback();
+        });
+      }
+    } else {
+      this.setAnthemVolume(volume, 0.35);
     }
+  }
+
+  restartAnthem(volume = 0.62) {
+    if (this._usingWebAudioBg && this.bgSource) {
+      this.setAnthemVolume(volume, 0.3);
+      return;
+    }
+    if (this.anthem) {
+      try { this.anthem.currentTime = 0; } catch {}
+    }
+    this.startAnthem(volume);
   }
 
   setAnthemVolume(target, fadeSec = 0.4) {
     this.anthemTargetVol = Math.max(0, Math.min(1, target));
+    if (this._usingWebAudioBg && this.ctx && this.bgGain) {
+      this.bgGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.bgGain.gain.setTargetAtTime(this.anthemTargetVol, this.ctx.currentTime, Math.max(0.05, fadeSec * 0.35));
+      return;
+    }
     if (!this.anthem) return;
     if (this._volTimer) clearInterval(this._volTimer);
     const start = this.anthem.volume;
@@ -54,12 +140,18 @@ export class SoundEngine {
     }, 30);
   }
 
-  restartAnthem(volume = 0.52) {
-    if (!this.anthem) return;
-    try {
-      this.anthem.currentTime = 0;
-    } catch {}
+  startBgMusic(volume = 0.56) {
     this.startAnthem(volume);
+  }
+
+  ensureBgMusicPlaying() {
+    if (this._bgWanted && !this.muted && this.anthem && this.anthem.paused) {
+      this.anthem.play().catch(() => {});
+    }
+  }
+
+  _fadeBgMusic(target, fadeSec = 0.4) {
+    this.setAnthemVolume(target, fadeSec);
   }
 
   unlock() {
@@ -68,27 +160,29 @@ export class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.72;
+      this.master.gain.value = this.muted ? 0 : 0.78;
       this.master.connect(this.ctx.destination);
-      this.noiseBuffer = this._createNoiseBuffer(2.5);
+      this.noiseBuffer = this._createNoiseBuffer(3.0);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+    if (this._bgWanted && !this.muted && this.anthem && this.anthem.paused) {
+      this.anthem.play().catch(() => {});
     }
   }
 
   setMuted(mute) {
     this.muted = !!mute;
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.04);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.78, this.ctx.currentTime, 0.04);
     }
     if (this.anthem) {
       this.anthem.muted = this.muted;
-      if (!this.muted && this.anthem.paused) {
+      if (!this.muted && this._bgWanted && this.anthem.paused) {
         this.anthem.play().catch(() => {});
       }
     }
-    if (this.muted) this.stopDanceMusic();
     return this.muted;
   }
 
@@ -110,56 +204,18 @@ export class SoundEngine {
     return buf;
   }
 
-  playIntroFly(duration = 6.0) {
-    this.unlock();
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-
-    // Viento cinematográfico de descenso hacia San Mamés
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    src.loop = true;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.6;
-    filter.frequency.setValueAtTime(240, now);
-    filter.frequency.exponentialRampToValueAtTime(920, now + duration * 0.45);
-    filter.frequency.exponentialRampToValueAtTime(220, now + duration);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + duration * 0.3);
-    gain.gain.linearRampToValueAtTime(0.18, now + duration * 0.75);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    src.connect(filter).connect(gain).connect(this.master);
-    src.start(now);
-    src.stop(now + duration + 0.05);
-
-    // Acorde suave navideño de entrada (celesta / campanas)
-    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
-    notes.forEach((freq, idx) => {
-      this._playBell(freq, now + 0.35 + idx * 0.24, 1.8, 0.09);
-    });
-    // Nota de llegada al césped
-    this._playBell(587.33, now + duration - 0.55, 1.6, 0.1);
-    this._playBell(783.99, now + duration - 0.35, 1.8, 0.1);
-    this._playBell(1046.5, now + duration - 0.15, 2.1, 0.12);
-  }
-
-  _playBell(freq, startTime, dur = 1.2, vol = 0.12) {
+  _playBell(freq, startTime, dur = 1.2, vol = 0.1, type = 'sine') {
     if (!this.ctx || !this.master) return;
     const osc = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = 'sine';
+    osc.type = type;
     osc2.type = 'triangle';
     osc.frequency.setValueAtTime(freq, startTime);
     osc2.frequency.setValueAtTime(freq * 2, startTime);
 
     const g2 = this.ctx.createGain();
-    g2.gain.value = 0.28;
+    g2.gain.value = 0.24;
 
     g.gain.setValueAtTime(0.0001, startTime);
     g.gain.linearRampToValueAtTime(vol, startTime + 0.02);
@@ -175,273 +231,282 @@ export class SoundEngine {
     osc2.stop(startTime + dur + 0.05);
   }
 
-  playStep() {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 260 + Math.random() * 140;
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.045, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    src.connect(filter).connect(gain).connect(this.master);
-    src.start(now, Math.random() * 0.5, 0.08);
-  }
-
-  playClick(high = false) {
-    if (!this._ready()) return;
-    this._playBell(high ? 880 : 620, this.ctx.currentTime, 0.16, 0.07);
-  }
-
-  playHint() {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    this._playBell(440, now, 0.22, 0.08);
-    this._playBell(392, now + 0.11, 0.28, 0.07);
-  }
-
-  playKick() {
+  // Arranca la música navideña de fondo proporcionada por el usuario
+  startAmbientCarol(volume = 0.55) {
     this.unlock();
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    // Golpe seco potente del balón
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(165, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-    g.gain.setValueAtTime(0.42, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-    osc.connect(g).connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.18);
-
-    // Chasquido corto del empeine
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1200;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.18, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    src.connect(bp).connect(ng).connect(this.master);
-    src.start(now, Math.random() * 0.4, 0.07);
+    this.startBgMusic(volume > 0.2 ? volume : 0.55);
   }
 
-  playBallBounce() {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(120, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.1);
-    g.gain.setValueAtTime(0.2, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-    osc.connect(g).connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.13);
-  }
-
-  // Toque suave de balón al levantar y dar toques
-  playSoftTap(pitch = 1.0) {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(175 * pitch, now);
-    osc.frequency.exponentialRampToValueAtTime(72 * pitch, now + 0.08);
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
-    osc.connect(g).connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.1);
-  }
-
-  playJump() {
-    this.unlock();
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.19);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.14, now + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-    osc.connect(g).connect(this.master);
-    osc.start(now);
-    osc.stop(now + 0.25);
+  setCarolVolume(volume) {
+    const mapped = volume > 0.2 ? volume : (volume >= 0.08 ? 0.76 : 0.55);
+    this._fadeBgMusic(mapped, 0.4);
   }
 
   startDanceMusic() {
-    // El himno del Athletic Club ya suena de fondo; lo subimos con energía al bailar
-    this.startAnthem(0.68);
+    this.startAnthem(0.72);
   }
 
   stopDanceMusic() {
-    if (this.danceTimer) {
-      clearInterval(this.danceTimer);
-      this.danceTimer = null;
-    }
     if (this.anthem && !this.anthem.paused) {
-      this.setAnthemVolume(0.5, 0.35);
+      this.setAnthemVolume(0.56, 0.35);
     }
   }
 
-  playFuseSizzle(duration = 3.0) {
-    this.stopDanceMusic();
-    this.setAnthemVolume(0.28, 0.3);
+  stopAmbientCarol() {
+    if (this._carolTimer) {
+      clearInterval(this._carolTimer);
+      this._carolTimer = null;
+    }
+  }
+
+  playIntro(duration = 4.8) {
     this.unlock();
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
 
-    // Chisporroteo continuo de la mecha
+    // Brisa invernal suave
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     src.loop = true;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = 2.4;
-    filter.frequency.setValueAtTime(2800, now);
-    filter.frequency.linearRampToValueAtTime(5200, now + duration);
+    filter.Q.value = 1.8;
+    filter.frequency.setValueAtTime(220, now);
+    filter.frequency.exponentialRampToValueAtTime(760, now + duration * 0.48);
+    filter.frequency.exponentialRampToValueAtTime(240, now + duration);
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.01, now);
-    gain.gain.linearRampToValueAtTime(0.24, now + 0.2);
-    gain.gain.linearRampToValueAtTime(0.32, now + duration - 0.1);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + duration * 0.3);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     src.connect(filter).connect(gain).connect(this.master);
     src.start(now);
     src.stop(now + duration + 0.05);
 
-    // Pulsos sutiles de cuenta atrás (3, 2, 1)
-    for (let i = 0; i < 3; i++) {
-      const t = now + i * (duration / 3);
-      this._playBell(520 + i * 160, t, 0.25, 0.09);
-    }
+    // Arpegio cristalino de bienvenida
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1174.66];
+    notes.forEach((f, idx) => {
+      this._playBell(f, now + 0.35 + idx * 0.25, 1.9, 0.075);
+    });
   }
 
-  playRocketLaunch(duration = 2.5) {
+  playStep() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 420 + Math.random() * 180;
+    filter.Q.value = 1.4;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    src.connect(filter).connect(gain).connect(this.master);
+    src.start(now, Math.random() * 0.5, 0.08);
+  }
+
+  playClick(high = false) {
+    if (!this._ready()) return;
+    this._playBell(high ? 940 : 660, this.ctx.currentTime, 0.16, 0.065);
+  }
+
+  playHint() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    this._playBell(466.16, now, 0.2, 0.07);
+    this._playBell(392.0, now + 0.11, 0.25, 0.065);
+  }
+
+  // Sonido metálico + destello de agua al coger la llave del suelo
+  playPickupValve() {
+    this.unlock();
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
 
-    // Rugido ascendente del cohete
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(1260, now + 0.09);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    this._playBell(880, now + 0.04, 0.5, 0.085);
+    this._playBell(1318.5, now + 0.12, 0.65, 0.09);
+  }
+
+  // Sonido de carraca/herramienta trabajando en la tubería
+  playWrenchClink(pitch = 1.0) {
+    this.unlock();
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc2.type = 'triangle';
+    osc.frequency.setValueAtTime(1320 * pitch, now);
+    osc2.frequency.setValueAtTime(2180 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(640 * pitch, now + 0.06);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1850 * pitch;
+    bp.Q.value = 3.2;
+
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+    osc.connect(bp);
+    osc2.connect(bp);
+    bp.connect(g).connect(this.master);
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 0.1);
+    osc2.stop(now + 0.1);
+  }
+
+  // Presión acumulándose dentro de la tubería antes de salir el géiser
+  playPressureBuild(duration = 3.0) {
+    this._fadeBgMusic(0.38, 0.3);
+    this.unlock();
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+
+    // Vibración grave de la tubería
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(52, now);
+    osc.frequency.exponentialRampToValueAtTime(145, now + duration);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(140, now);
+    lp.frequency.linearRampToValueAtTime(520, now + duration);
+    g.gain.setValueAtTime(0.02, now);
+    g.gain.linearRampToValueAtTime(0.16, now + duration * 0.85);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.1);
+    osc.connect(lp).connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + duration + 0.12);
+
+    // Siseo creciente de vapor/agua a presión
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.9;
+    bp.frequency.setValueAtTime(950, now);
+    bp.frequency.exponentialRampToValueAtTime(4200, now + duration);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.008, now);
+    ng.gain.linearRampToValueAtTime(0.18, now + duration);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.1);
+    src.connect(bp).connect(ng).connect(this.master);
+    src.start(now);
+    src.stop(now + duration + 0.12);
+
+    // Tres golpes de apriete de llave sincronizados con el montaje
+    this.playWrenchClink(0.95);
+    setTimeout(() => this.playWrenchClink(1.08), 850);
+    setTimeout(() => this.playWrenchClink(1.22), 1750);
+    setTimeout(() => this.playWrenchClink(1.38), 2450);
+  }
+
+  // ¡Erupción del géiser de agua!
+  playGeyserErupt(duration = 2.8) {
+    this.unlock();
+    this._fadeBgMusic(0.76, 0.35);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+
+    // Estallido hidráulico grave
+    const boom = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(140, now);
+    boom.frequency.exponentialRampToValueAtTime(36, now + 0.65);
+    bg.gain.setValueAtTime(0.62, now);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    boom.connect(bg).connect(this.master);
+    boom.start(now);
+    boom.stop(now + 0.75);
+
+    // Gran rugido de agua a presión subiendo hacia el cielo
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     src.loop = true;
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.1;
-    filter.frequency.setValueAtTime(380, now);
-    filter.frequency.exponentialRampToValueAtTime(2400, now + duration * 0.7);
-    filter.frequency.exponentialRampToValueAtTime(750, now + duration);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.72;
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(2200, now + 0.45);
+    bp.frequency.exponentialRampToValueAtTime(1150, now + duration);
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.05, now);
-    gain.gain.linearRampToValueAtTime(0.55, now + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.02, now + duration);
-
-    src.connect(filter).connect(gain).connect(this.master);
-    src.start(now);
-    src.stop(now + duration + 0.05);
-
-    // Silbido ascendente
-    const wh = this.ctx.createOscillator();
-    const wg = this.ctx.createGain();
-    wh.type = 'sine';
-    wh.frequency.setValueAtTime(320, now);
-    wh.frequency.exponentialRampToValueAtTime(1650, now + duration * 0.92);
-    wg.gain.setValueAtTime(0.001, now);
-    wg.gain.linearRampToValueAtTime(0.14, now + 0.25);
-    wg.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    wh.connect(wg).connect(this.master);
-    wh.start(now);
-    wh.stop(now + duration + 0.04);
-  }
-
-  playCrestExplosion() {
-    this.setAnthemVolume(0.68, 0.45);
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-
-    // Gran detonación grave
-    const boomOsc = this.ctx.createOscillator();
-    const bg = this.ctx.createGain();
-    boomOsc.type = 'sine';
-    boomOsc.frequency.setValueAtTime(135, now);
-    boomOsc.frequency.exponentialRampToValueAtTime(28, now + 0.95);
-    bg.gain.setValueAtTime(0.75, now);
-    bg.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
-    boomOsc.connect(bg).connect(this.master);
-    boomOsc.start(now);
-    boomOsc.stop(now + 1.2);
-
-    // Onda de choque de fuegos artificiales
-    const burst = this.ctx.createBufferSource();
-    burst.buffer = this.noiseBuffer;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(4200, now);
-    lp.frequency.exponentialRampToValueAtTime(320, now + 1.6);
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.65, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
-    burst.connect(lp).connect(ng).connect(this.master);
-    burst.start(now);
-    burst.stop(now + 1.9);
+    ng.gain.setValueAtTime(0.05, now);
+    ng.gain.linearRampToValueAtTime(0.56, now + 0.14);
+    ng.gain.exponentialRampToValueAtTime(0.14, now + duration);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.6);
 
-    // Chisporroteos dorados retardados
-    for (let i = 0; i < 8; i++) {
-      const t = now + 0.18 + Math.random() * 1.15;
-      const cr = this.ctx.createBufferSource();
-      cr.buffer = this.noiseBuffer;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 2600 + Math.random() * 3400;
-      const cg = this.ctx.createGain();
-      cg.gain.setValueAtTime(0.11, t);
-      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.16 + Math.random() * 0.18);
-      cr.connect(bp).connect(cg).connect(this.master);
-      cr.start(t, Math.random(), 0.36);
-    }
+    src.connect(bp).connect(ng).connect(this.master);
+    src.start(now);
+    src.stop(now + duration + 0.65);
 
-    // Arpegio dorado triunfal al aparecer el escudo del Athletic Club
-    const chord = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
-    chord.forEach((f, idx) => {
-      this._playBell(f, now + 0.25 + idx * 0.12, 2.8, 0.11);
+    // Destello de gotas ascendentes
+    const tones = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    tones.forEach((f, idx) => {
+      this._playBell(f, now + 0.15 + idx * 0.14, 1.5, 0.065);
     });
   }
 
-  playGreetingReveal() {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    notes.forEach((f, idx) => {
-      this._playBell(f, now + idx * 0.11, 3.2, 0.11);
-    });
-  }
-
-  playSmallFirework() {
+  // Salpicadura suave para fuentes laterales de agua
+  playWaterSplash() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(900 + Math.random() * 1100, now);
+    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(1400 + Math.random() * 1100, now);
+    bp.frequency.exponentialRampToValueAtTime(520, now + 0.45);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    g.gain.setValueAtTime(0.008, now);
+    g.gain.linearRampToValueAtTime(0.12, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
     src.connect(bp).connect(g).connect(this.master);
-    src.start(now, Math.random() * 0.4, 0.6);
+    src.start(now, Math.random() * 0.6, 0.55);
+  }
+
+  // Acorde cristalino cuando aparece el logo de Hamar en agua
+  playHamarReveal() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    this.playWaterSplash();
+    const chord = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    chord.forEach((f, idx) => {
+      this._playBell(f, now + idx * 0.09, 2.8, 0.095);
+    });
+  }
+
+  // Campanillas mágicas cuando se forman las letras "Gabon Zoriontsuak!!" en agua
+  playGreetingReveal() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    this.playWaterSplash();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    notes.forEach((f, idx) => {
+      this._playBell(f, now + idx * 0.1, 3.2, 0.105);
+    });
   }
 }

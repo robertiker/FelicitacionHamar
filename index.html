@@ -7,16 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="screen-orientation" content="landscape" />
-  <meta name="theme-color" content="#040712" />
-  <title>Gabon zoriontsuak !!! · San Mamés</title>
-  <meta name="description" content="Felicitación navideña interactiva en forma de juego desde San Mamés, Bilbao." />
-  <meta property="og:title" content="Gabon zoriontsuak !!! · San Mamés" />
-  <meta property="og:description" content="Entra en San Mamés, enciende el cohete y descubre tu felicitación navideña." />
-  <meta property="og:image" content="./assets/san_mames_night.jpg" />
+  <meta name="theme-color" content="#040d1d" />
+  <title>Gabon Zoriontsuak!! · Hamar Climatización</title>
+  <meta name="description" content="Felicitación navideña interactiva de Hamar Climatización. ¡Coge la llave de agua, colócala en la tubería y desata el géiser!" />
+  <meta property="og:title" content="Gabon Zoriontsuak!! · Hamar Climatización" />
+  <meta property="og:description" content="Coge la llave de agua, colócala en la tubería y descubre la felicitación de agua de Hamar Climatización." />
+  <meta property="og:image" content="./assets/start_bg.jpg" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
 
-  <!-- Three.js para la escena 3D y soporte real de personajes Mixamo (.glb / .fbx) -->
   <script type="importmap">
     {
       "imports": {
@@ -28,42 +27,46 @@
 </head>
 <body>
   <div id="app" class="app-root">
-    <!-- Escena 3D principal (césped, personaje y cohete) -->
-    <canvas id="sceneCanvas" aria-label="Escena 3D de San Mamés"></canvas>
+    <!-- Escena 3D principal (plaza nocturna, fontanero Hamar, llave de agua, tubería y géiser 3D) -->
+    <canvas id="sceneCanvas" aria-label="Escena 3D de Hamar Climatización"></canvas>
 
-    <!-- Capa cinematográfica de vuelo aéreo hacia el interior de San Mamés -->
+    <!-- Capa cinematográfica de entrada -->
     <div id="introLayer" class="intro-layer hidden" aria-hidden="true">
-      <div id="introAerial" class="intro-shot intro-aerial"></div>
-      <div id="introRoof" class="intro-shot intro-roof"></div>
+      <div id="introBg" class="intro-shot intro-plaza"></div>
       <div id="introFlash" class="intro-flash"></div>
-      <div class="intro-christmas-tint"></div>
+      <div class="intro-tint"></div>
       <div class="intro-vignette"></div>
     </div>
 
-    <!-- Canvas 2D de nieve ambiental, lanzamiento al cielo, escudo dorado y texto final -->
-    <canvas id="skyCanvas" aria-hidden="true"></canvas>
-
-    <!-- Fondo panorámico de Bilbao nocturno para el clímax de fuegos artificiales -->
+    <!-- Fondo panorámico de la ría de Bilbao para el clímax del géiser y las letras de agua -->
     <div id="finaleSkyBg" class="finale-sky-bg hidden" aria-hidden="true"></div>
 
-    <!-- Indicador flotante de cuenta atrás al encender la mecha -->
-    <div id="countdownBadge" class="countdown-badge hidden" aria-live="polite">
-      <span id="countdownNum">3</span>
+    <!-- Canvas 2D de nieve invernal, géiser ascendente, logo Hamar y letras "Gabon Zoriontsuak!!" de agua -->
+    <canvas id="skyCanvas" aria-hidden="true"></canvas>
+
+    <!-- Indicador de progreso de montaje/presión -->
+    <div id="pressureBadge" class="pressure-badge hidden" aria-live="polite">
+      <span class="pressure-label">PRESIÓN</span>
+      <div class="pressure-track">
+        <div id="pressureFill" class="pressure-fill"></div>
+      </div>
     </div>
 
-    <!-- Mensaje guía sutil (por ejemplo: "¡Acércate al cohete!") -->
+    <!-- Mensaje guía flotante -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <!-- Pantalla inicial (solo en horizontal): creador con nombre/WhatsApp o botón directo Felicitación -->
+    <!-- Pantalla inicial (solo horizontal) -->
     <section id="startScreen" class="start-screen" aria-label="Inicio de la felicitación">
       <div class="start-bg"></div>
       <div class="start-tint"></div>
       <div class="start-card">
-        <p class="start-eyebrow">San Mamés · Bilbao</p>
+        <div class="brand-badge">
+          <img src="./assets/logo_hamar.png?v=3" alt="Hamar Climatización" class="brand-logo" />
+        </div>
         <h1 class="start-title">Felicitación Navideña</h1>
         <p id="startRecipient" class="start-recipient hidden"></p>
 
-        <!-- Recuadro de personalización (visible cuando entras sin nombre en el enlace) -->
+        <!-- Recuadro de personalización (visible sin ?para=Nombre) -->
         <div id="creatorBox" class="creator-box hidden">
           <input
             id="recipientInput"
@@ -92,7 +95,7 @@
       </div>
     </section>
 
-    <!-- Controles superiores mínimos (solo botón de sonido) -->
+    <!-- Barra superior mínima (solo sonido) -->
     <header class="top-bar">
       <div class="top-bar-right">
         <button id="btnMute" type="button" class="icon-btn" title="Activar o silenciar sonido" aria-label="Sonido">
@@ -110,12 +113,25 @@
       </div>
     </header>
 
-    <!-- HUD de juego (cursor izquierda + 3 botones derecha) -->
+    <!-- HUD de juego -->
     <div id="gameHud" class="game-hud hidden" aria-label="Controles del juego">
-      <!-- Pista superior discreta -->
-      <div id="hintChip" class="hint-chip">Acércate al cohete y pulsa Prender</div>
+      <!-- Pista superior -->
+      <div id="hintChip" class="hint-chip">Acércate a la caja para coger la llave</div>
 
-      <!-- Cursor / joystick táctil en la parte izquierda -->
+      <!-- Indicador discreto de llave recogida -->
+      <div id="valveStatus" class="valve-status hidden">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="12" cy="12" r="8"></circle>
+          <circle cx="12" cy="12" r="2.5"></circle>
+          <line x1="12" y1="4" x2="12" y2="9.5"></line>
+          <line x1="12" y1="14.5" x2="12" y2="20"></line>
+          <line x1="4" y1="12" x2="9.5" y2="12"></line>
+          <line x1="14.5" y1="12" x2="20" y2="12"></line>
+        </svg>
+        <span>Llave en mano</span>
+      </div>
+
+      <!-- Joystick táctil izquierdo -->
       <div class="joystick-zone">
         <div id="joystick" class="joystick" role="application" aria-label="Cursor de movimiento">
           <span class="joy-arrow joy-up"></span>
@@ -127,30 +143,8 @@
         <span class="hud-caption">Mover</span>
       </div>
 
-      <!-- Cuatro botones de acción a la derecha: Manejo, Chutar, Bailar, Prender -->
+      <!-- Cuatro botones multitáctiles a la derecha: Bailar, Trabajar, Coger, Colocar -->
       <div class="action-buttons">
-        <button id="btnJuggle" type="button" class="action-btn action-juggle" aria-label="Manejar balón">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="6" r="3.5"></circle>
-            <path d="M5 17c2-2 4.5-3 7-3s5 1 7 3"></path>
-            <path d="M9 12.5 12 10l3 2.5"></path>
-          </svg>
-          <span>Manejo</span>
-        </button>
-
-        <button id="btnKick" type="button" class="action-btn action-kick" aria-label="Chutar el balón">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"></circle>
-            <polygon points="12 7.5 15.8 10.3 14.3 14.8 9.7 14.8 8.2 10.3"></polygon>
-            <line x1="12" y1="3" x2="12" y2="7.5"></line>
-            <line x1="15.8" y1="10.3" x2="20.4" y2="8.8"></line>
-            <line x1="14.3" y1="14.8" x2="17.3" y2="19.2"></line>
-            <line x1="9.7" y1="14.8" x2="6.7" y2="19.2"></line>
-            <line x1="8.2" y1="10.3" x2="3.6" y2="8.8"></line>
-          </svg>
-          <span>Chutar</span>
-        </button>
-
         <button id="btnDance" type="button" class="action-btn action-dance" aria-label="Bailar">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 18V5l12-2v13"></path>
@@ -160,29 +154,48 @@
           <span>Bailar</span>
         </button>
 
-        <button id="btnLight" type="button" class="action-btn action-light" aria-label="Prender el cohete">
+        <button id="btnWork" type="button" class="action-btn action-work" aria-label="Trabajar">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2c1.5 3 4.5 5 4.5 9a4.5 4.5 0 0 1-9 0c0-2 1-3.5 2-4.5.2 1.5 1.2 2.2 2 2.2.3-2.5.1-4.5.5-6.7z"></path>
-            <path d="M12 15.5c.8.8 1.5 1.6 1.5 2.8a1.5 1.5 0 0 1-3 0c0-1.2.7-2 1.5-2.8z"></path>
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
           </svg>
-          <span>Prender</span>
+          <span>Trabajar</span>
+        </button>
+
+        <button id="btnPickup" type="button" class="action-btn action-pickup" aria-label="Coger llave de agua">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8"></circle>
+            <circle cx="12" cy="12" r="2.2"></circle>
+            <line x1="12" y1="4" x2="12" y2="9.8"></line>
+            <line x1="12" y1="14.2" x2="12" y2="20"></line>
+            <line x1="4" y1="12" x2="9.8" y2="12"></line>
+            <line x1="14.2" y1="12" x2="20" y2="12"></line>
+          </svg>
+          <span>Coger</span>
+        </button>
+
+        <button id="btnInstall" type="button" class="action-btn action-install" aria-label="Colocar llave en la tubería">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+            <path d="M12 18a4 4 0 0 0 4-4"></path>
+          </svg>
+          <span>Colocar</span>
         </button>
       </div>
     </div>
 
-    <!-- Botón de repetir tras la explosión final -->
+    <!-- Botón de repetir tras el final -->
     <div id="finaleControls" class="finale-controls hidden">
       <button id="btnReplay" type="button" class="btn-replay">Repetir</button>
     </div>
 
-    <!-- Pantalla obligatoria en móvil vertical: "Gire el móvil" -->
+    <!-- Pantalla obligatoria en móvil vertical -->
     <div id="rotateOverlay" class="rotate-overlay" role="alert">
       <div class="phone-anim" aria-hidden="true"></div>
       <h2 class="rotate-title">Gira el móvil</h2>
-      <p class="rotate-subtitle">Coloca el teléfono en horizontal para ver la felicitación de San Mamés</p>
+      <p class="rotate-subtitle">Coloca el teléfono en horizontal para ver la felicitación de Hamar Climatización</p>
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=11"></script>
+  <script type="module" src="./js/app.js?v=13"></script>
 </body>
 </html>

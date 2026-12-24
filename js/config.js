@@ -1,55 +1,57 @@
-// Configuración central de la felicitación interactiva de Hamar Climatización.
-// Edita aquí el texto final, las posiciones en la escena o las rutas de los FBX de Mixamo.
+// Configuración central de la felicitación interactiva de San Mamés.
+// Edita aquí el texto final, los tiempos o las rutas de tu personaje Mixamo.
 
 export const CONFIG = {
-  // Mensaje final formado por agua en el cielo (añade ?para=Nombre a la URL para personalizarlo)
-  greetingText: 'Gabon Zoriontsuak!!',
-  companyName: 'HAMAR CLIMATIZACIÓN',
+  // Mensaje final en el cielo (nota: puedes añadir ?para=Nombre a la URL para personalizarlo)
+  greetingText: 'Gabon zoriontsuak !!!',
 
-  // Posiciones en el patio/plaza (unidades 3D en metros)
-  characterStart: { x: -2.25, z: 2.15 },
-  valveStart: { x: -0.2, z: 1.85 },
-  pipePos: { x: 2.25, z: 1.55 },
+  // Posiciones en el césped (unidades 3D en metros, cerca de cámara para buen detalle)
+  characterStart: { x: -2.0, z: 2.3 },
+  ballStart: { x: 0.0, z: 1.55 },
+  rocketPos: { x: 2.45, z: 1.9 },
 
-  // Límites caminables
+  // Límites caminables del césped
   bounds: {
     minX: -3.7,
-    maxX: 3.55,
-    minZ: 0.45,
+    maxX: 3.7,
+    minZ: 0.4,
     maxZ: 3.25,
   },
 
-  // Velocidad del fontanero y distancias de interacción
+  // Velocidad del personaje y distancias de interacción
   walkSpeed: 2.85,
-  valvePickupDistance: 1.65,
-  pipeInteractDistance: 1.95,
+  ballKickDistance: 1.85,
+  ballJuggleDistance: 2.0,
+  interactDistance: 2.05,
 
-  // Duración de las secuencias cinematográficas (segundos)
-  introSeconds: 4.8,
-  pickupSeconds: 1.45,
-  installSeconds: 3.2,
-  geyserRiseSeconds: 2.9,
+  // Duración de la secuencia del cohete (después de terminar la animación de prender)
+  fuseSeconds: 3.0,
+  launchSeconds: 2.6,
+  introSeconds: 6.2,
 
-  // Personaje fontanero de Hamar Climatización exportado de Mixamo
+  // Rutas de tu personaje real exportado de Mixamo en assets/models/
   mixamo: {
+    glbPath: '',
     fbx: {
-      // Base del personaje (malla + textura con el logo Hamar + esqueleto Mixamo)
-      model: './assets/models/walking.fbx',
-      idle: './assets/models/neutral_idle.fbx',
-      walk: './assets/models/walking.fbx',
-      kneel: '',
-      works: [
-        './assets/models/trabajo1.fbx',
-        './assets/models/trabajo2.fbx',
-      ],
+      // Base del personaje (malla + textura PBR + esqueleto Mixamo)
+      model: './assets/models/caminar.fbx',
+      // Animación real de espera cuando el personaje está quieto
+      idle: './assets/models/reposo.fbx',
+      walk: './assets/models/caminar.fbx',
+      crouch: './assets/models/prender.fbx',
+      kick: './assets/models/chutar.fbx',
+      lift: './assets/models/levantar.fbx',
+      juggle: './assets/models/toques.fbx',
+      // Varios bailes: el botón Bailar alterna entre bailar, bailar1 y bailar2
       dances: [
-        './assets/models/dancing.fbx',
-        './assets/models/twist_dance.fbx',
-        './assets/models/house_dancing.fbx',
+        './assets/models/bailar.fbx',
+        './assets/models/bailar1.fbx',
+        './assets/models/bailar2.fbx',
       ],
-      // Textura PBR extraída del FBX para garantizar el logo Hamar y los colores nítidos
-      texture: './assets/models/fontanero_tex.jpg',
+      // Textura PBR extraída del FBX para garantizar colores nítidos
+      texture: './assets/models/personaje_tex.jpg',
     },
+    // Altura objetivo en metros para normalizar el tamaño en el césped
     targetHeight: 1.92,
   },
 };
@@ -68,6 +70,7 @@ export function getRecipientName() {
   if (!raw && window.location.hash.includes('para=')) {
     raw = window.location.hash.split('para=')[1].split('&')[0];
   }
+  // Soporte también para enlaces cortos tipo https://tu-web.com/?Mikel
   if (!raw && window.location.search.length > 1 && !window.location.search.includes('=')) {
     raw = window.location.search.slice(1);
   }

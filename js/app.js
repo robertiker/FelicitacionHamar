@@ -1161,6 +1161,60 @@ class HamarGreetingApp {
     if (p >= 1) this._enterGameplay();
   }
 
+  // Colisión sólida: el fontanero no traspasa la caja de cartón ni la base de la tubería
+  _resolveObstaclesCollision() {
+    const b = CONFIG.bounds;
+    const pos = this.character.root.position;
+    const charRadius = 0.34;
+
+    // 1. Caja de cartón (rectángulo rotado en su sistema local para que frene exacto en cada cara)
+    if (this.valveBox) {
+      const bx = this.valveBox.position.x;
+      const bz = this.valveBox.position.z;
+      const angle = this.valveBox.rotation.y || 0;
+      const cos = Math.cos(-angle);
+      const sin = Math.sin(-angle);
+      const dx = pos.x - bx;
+      const dz = pos.z - bz;
+      // Coordenadas del personaje en el espacio local de la caja
+      let lx = dx * cos - dz * sin;
+      let lz = dx * sin + dz * cos;
+      const hx = 0.41 + charRadius;
+      const hz = 0.36 + charRadius;
+
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        const penX = hx - Math.abs(lx);
+        const penZ = hz - Math.abs(lz);
+        if (penX < penZ) {
+          lx = lx >= 0 ? hx : -hx;
+        } else {
+          lz = lz >= 0 ? hz : -hz;
+        }
+        // Volvemos al espacio del mundo
+        const cosW = Math.cos(angle);
+        const sinW = Math.sin(angle);
+        pos.x = THREE.MathUtils.clamp(bx + lx * cosW - lz * sinW, b.minX, b.maxX);
+        pos.z = THREE.MathUtils.clamp(bz + lx * sinW + lz * cosW, b.minZ, b.maxZ);
+      }
+    }
+
+    // 2. Base circular de la tubería principal
+    if (this.pipeRig) {
+      const px = CONFIG.pipePos.x;
+      const pz = CONFIG.pipePos.z;
+      const dx = pos.x - px;
+      const dz = pos.z - pz;
+      const dist = Math.hypot(dx, dz);
+      const minDist = 0.88 + charRadius * 0.65;
+      if (dist < minDist) {
+        const nx = dist > 0.001 ? dx / dist : -1;
+        const nz = dist > 0.001 ? dz / dist : 0;
+        pos.x = THREE.MathUtils.clamp(px + nx * minDist, b.minX, b.maxX);
+        pos.z = THREE.MathUtils.clamp(pz + nz * minDist, b.minZ, b.maxZ);
+      }
+    }
+  }
+
   _updateGameplay(dt) {
     let moveX = this.joyInput.x;
     let moveZ = this.joyInput.y;
@@ -1177,6 +1231,7 @@ class HamarGreetingApp {
 
     if (len > 0.08 && !this.isWorking && !this.isDancing) {
       this.character.moveBy(moveX * CONFIG.walkSpeed * dt, moveZ * CONFIG.walkSpeed * dt, dt);
+      this._resolveObstaclesCollision();
       this.character.setState('walk');
       this.stepTimer += dt;
       if (this.stepTimer > 0.36) {

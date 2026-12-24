@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { CONFIG } from './config.js?v=10';
+import { CONFIG } from './config.js?v=15';
 
 export class CharacterController {
   constructor(scene) {

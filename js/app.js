@@ -9,9 +9,9 @@
 //    donde se forma el logo de Hamar y luego "Gabon Zoriontsuak!!" con formas de agua.
 
 import * as THREE from 'three';
-import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=10';
+import { CONFIG, getRecipientName, isCreatorModeForced, buildShareUrl } from './config.js?v=15';
 import { SoundEngine } from './audio.js?v=12';
-import { CharacterController } from './character.js?v=10';
+import { CharacterController } from './character.js?v=15';
 import { WaterGeyserOverlay } from './waterGeyser.js?v=10';
 
 const PHASE = {
@@ -69,6 +69,7 @@ class HamarGreetingApp {
     this.toast = document.getElementById('toast');
     this.finaleControls = document.getElementById('finaleControls');
     this.btnReplay = document.getElementById('btnReplay');
+    this.btnExitFs = document.getElementById('btnExitFs');
     this.btnMute = document.getElementById('btnMute');
     this.iconSoundOn = document.getElementById('iconSoundOn');
     this.iconSoundOff = document.getElementById('iconSoundOff');
@@ -81,6 +82,7 @@ class HamarGreetingApp {
     this.geyserFX.setRecipient(this.recipient);
     this.geyserFX.onTextReady = () => {
       this.finaleControls.classList.remove('hidden');
+      if (this.btnExitFs) this.btnExitFs.classList.remove('hidden');
     };
 
     if (this.isCreatorMode) {
@@ -751,6 +753,9 @@ class HamarGreetingApp {
 
     this.btnStart.addEventListener('click', () => this._startGreeting());
     this.btnReplay.addEventListener('click', () => this._replay());
+    if (this.btnExitFs) {
+      this.btnExitFs.addEventListener('click', () => this._exitFullscreen());
+    }
 
     this.recipientInput.addEventListener('input', () => {
       this.recipient = this.recipientInput.value.trim().slice(0, 42);
@@ -1094,12 +1099,37 @@ class HamarGreetingApp {
     this.geyserFX.startGeyserSequence();
   }
 
+  _exitFullscreen() {
+    this.sound.unlock();
+    this.sound.playClick(false);
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
+    if (fsEl) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      } else if (document.msExitFullscreen) {
+        document.msExitFullscreen();
+      }
+      if (screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch {}
+      }
+      this._showToast('Saliendo de pantalla completa', 1300);
+    } else {
+      if (screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch {}
+      }
+      this._showToast('Ya no estás en pantalla completa', 1300);
+    }
+  }
+
   _replay() {
     this.sound.unlock();
     this.sound.playClick(true);
     this.sound.setCarolVolume(0.055);
 
     this.finaleControls.classList.add('hidden');
+    if (this.btnExitFs) this.btnExitFs.classList.add('hidden');
     this.finaleSkyBg.classList.remove('visible');
     setTimeout(() => this.finaleSkyBg.classList.add('hidden'), 600);
     this.geyserFX.resetToSnow();

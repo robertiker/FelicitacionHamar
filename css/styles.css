@@ -347,6 +347,42 @@ html, body {
   pointer-events: none;
 }
 
+.top-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exit-fs-btn {
+  pointer-events: auto;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 240, 255, 0.34);
+  background: rgba(6, 18, 38, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(232, 251, 255, 0.82);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: opacity 0.25s ease, background 0.2s ease, transform 0.14s ease;
+  animation: hudFadeIn 0.75s ease forwards;
+}
+
+.exit-fs-btn:hover {
+  background: rgba(12, 38, 72, 0.48);
+  color: #ffffff;
+}
+
+.exit-fs-btn:active {
+  transform: scale(0.94);
+}
+
 .icon-btn {
   pointer-events: auto;
   width: 38px;

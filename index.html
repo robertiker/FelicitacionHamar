@@ -14,7 +14,7 @@
   <meta property="og:description" content="Coge la llave de agua, colócala en la tubería y descubre la felicitación de agua de Hamar Climatización." />
   <meta property="og:image" content="./assets/start_bg.jpg" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/styles.css?v=5" />
+  <link rel="stylesheet" href="./css/styles.css?v=15" />
 
   <script type="importmap">
     {
@@ -95,9 +95,19 @@
       </div>
     </section>
 
-    <!-- Barra superior mínima (solo sonido) -->
+    <!-- Barra superior mínima (salir de pantalla completa al final + sonido) -->
     <header class="top-bar">
       <div class="top-bar-right">
+        <button id="btnExitFs" type="button" class="exit-fs-btn hidden" title="Salir de pantalla completa" aria-label="Salir de pantalla completa">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span>Salir</span>
+        </button>
+
         <button id="btnMute" type="button" class="icon-btn" title="Activar o silenciar sonido" aria-label="Sonido">
           <svg id="iconSoundOn" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -196,6 +206,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=14"></script>
+  <script type="module" src="./js/app.js?v=15"></script>
 </body>
 </html>
